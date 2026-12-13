@@ -6,7 +6,7 @@ import { pageview } from "./beacon";
 import { Contact, Landing, Legal, NotFound, Pricing, Security } from "./pages/public";
 import { Login, Register, Verify } from "./pages/auth";
 import { Account, Billing, InstanceDetail, Instances } from "./pages/app";
-import { CRM, Coupons, Heatmap, Ops } from "./pages/admin";
+import { Audit, CRM, Coupons, Heatmap, Ops } from "./pages/admin";
 
 function ThemeToggle() {
   const [t, setT] = useState<string>(() => (typeof localStorage !== "undefined" && localStorage.getItem("cmo.theme")) || "auto");
@@ -53,7 +53,7 @@ function Console({ admin, children }: { admin?: boolean; children: React.ReactNo
         <nav aria-label="Console">
           {admin ? <>
             <p className="side__label">Admin</p>
-            <Link to="/admin/ops">Platform</Link><Link to="/admin/heatmap">Heatmap</Link><Link to="/admin/crm">Leads</Link><Link to="/admin/coupons">Coupons</Link>
+            <Link to="/admin/ops">Platform</Link><Link to="/admin/heatmap">Heatmap</Link><Link to="/admin/crm">Leads</Link><Link to="/admin/coupons">Coupons</Link><Link to="/admin/audit">Audit log</Link>
             <p className="side__label">You</p><Link to="/app">Your console</Link>
           </> : <>
             <Link to="/app">Instances</Link><Link to="/app/billing">Billing</Link><Link to="/app/account">Account</Link>
@@ -77,7 +77,7 @@ export function App() {
     return <Console>{page}</Console>;
   }
   if (r.name.startsWith("/admin")) {
-    const page = { "/admin/heatmap": <Heatmap />, "/admin/crm": <CRM />, "/admin/coupons": <Coupons />, "/admin/ops": <Ops /> }[r.name];
+    const page = { "/admin/heatmap": <Heatmap />, "/admin/crm": <CRM />, "/admin/coupons": <Coupons />, "/admin/ops": <Ops />, "/admin/audit": <Audit /> }[r.name];
     return <Console admin>{page}</Console>;
   }
   const page = {
@@ -88,6 +88,6 @@ export function App() {
 }
 
 function titleFor(name: string) {
-  const t: Record<string, string> = { "/": "Managed cache, kept on your desk", "/pricing": "Pricing", "/contact": "Contact", "/privacy": "Privacy", "/terms": "Terms", "/security": "Security", "/login": "Sign in", "/register": "Create account", "/verify": "Verify email", "404": "Page not found" };
+  const t: Record<string, string> = { "/": "Managed cache, kept on your desk", "/pricing": "Pricing", "/contact": "Contact", "/privacy": "Privacy", "/terms": "Terms", "/security": "Security", "/login": "Sign in", "/register": "Create account", "/verify": "Verify email", "404": "Page not found", "/admin/audit": "Audit log" };
   return (t[name] ?? "Console") + " · Cache Me Outside";
 }

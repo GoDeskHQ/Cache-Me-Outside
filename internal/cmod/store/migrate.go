@@ -51,6 +51,11 @@ var migrations = []migration{
 		"CREATE INDEX audit_log_at ON audit_log (at)",
 		"CREATE INDEX audit_log_action ON audit_log (action, at)",
 	}},
+	{7, "instance snapshots", []string{
+		"CREATE TABLE instance_snapshots (id TEXT PRIMARY KEY, instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE, status TEXT NOT NULL, requested_by TEXT NOT NULL DEFAULT '', node TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '', requested_at BIGINT NOT NULL, updated_at BIGINT NOT NULL)",
+		"CREATE INDEX instance_snapshots_instance ON instance_snapshots (instance_id, requested_at)",
+		"CREATE INDEX instance_snapshots_status ON instance_snapshots (status)",
+	}},
 }
 
 // Migrate applies every pending migration, each in its own transaction.

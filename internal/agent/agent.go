@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"time"
 )
@@ -51,6 +52,18 @@ type Provider interface {
 	Apply(ctx context.Context, d Desired) error
 	// Observe reads live state and metrics.
 	Observe(ctx context.Context, d Desired) (Observed, error)
+}
+
+// Snapshotter is implemented by providers that can save a point-in-time
+// snapshot. It returns "started", "completed" or "failed" and a short detail.
+type Snapshotter interface {
+	Snapshot(ctx context.Context, d Desired) (status, detail string)
+}
+
+// SnapshotRequest is a pending snapshot from cmod.
+type SnapshotRequest struct {
+	ID         string `json:"id"`
+	InstanceID string `json:"instance_id"`
 }
 
 type Config struct {
@@ -117,7 +130,8 @@ type Result struct {
 func (a *Agent) Once(ctx context.Context) (Result, error) {
 	var res Result
 	var desired struct {
-		Instances []Desired `json:"instances"`
+		Instances []Desired         `json:"instances"`
+		Snapshots []SnapshotRequest `json:"snapshots"`
 	}
 	if err := a.call(ctx, http.MethodGet, "/api/nodes/desired", nil, &desired); err != nil {
 		_ = a.heartbeat(ctx, false)
@@ -147,6 +161,7 @@ func (a *Agent) Once(ctx context.Context) (Result, error) {
 		o.InstanceID = d.ID
 		report = append(report, o)
 	}
+	a.snapshots(ctx, desired.Instances, desired.Snapshots)
 	if len(report) > 0 {
 		if err := a.call(ctx, http.MethodPost, "/api/nodes/report", map[string]any{"node": a.Cfg.NodeName, "instances": report}, nil); err != nil {
 			a.Log.Warn("report failed", "err", err)
@@ -155,6 +170,34 @@ func (a *Agent) Once(ctx context.Context) (Result, error) {
 	res.Healthy = res.Failed == 0
 	return res, a.heartbeat(ctx, res.Healthy)
 }
+
+// snapshots acts on pending snapshot requests for instances this node hosts.
+func (a *Agent) snapshots(ctx context.Context, ds []Desired, reqs []SnapshotRequest) {
+	sp, ok := a.Prov.(Snapshotter)
+	if !ok || len(reqs) == 0 {
+		return
+	}
+	byID := map[string]Desired{}
+	for _, d := range ds {
+		byID[d.ID] = d
+	}
+	for _, rq := range reqs {
+		d, ok := byID[rq.InstanceID]
+		if !ok || !a.Prov.Hosts(d.ID) || !idRe.MatchString(rq.ID) {
+			continue
+		}
+		status, detail := "failed", "instance is stopped"
+		if d.Status != "stopped" {
+			status, detail = sp.Snapshot(ctx, d)
+		}
+		body := map[string]any{"node": a.Cfg.NodeName, "status": status, "detail": detail}
+		if err := a.call(ctx, http.MethodPost, "/api/nodes/snapshots/"+rq.ID, body, nil); err != nil {
+			a.Log.Warn("snapshot report failed", "snapshot", rq.ID, "err", err)
+		}
+	}
+}
+
+var idRe = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
 
 func (a *Agent) heartbeat(ctx context.Context, healthy bool) error {
 	return a.call(ctx, http.MethodPost, "/api/nodes/heartbeat", map[string]any{"name": a.Cfg.NodeName, "version": a.Cfg.Version, "healthy": healthy}, nil)

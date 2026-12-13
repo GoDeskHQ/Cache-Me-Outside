@@ -113,3 +113,31 @@ Electron desktop app.
   token as a bearer token and is never public.
 
 See [release.md](release.md) for the release workflow and the production stack.
+
+The admin dashboard shows the log under **Audit log** (filter by action group
+or actor email, "Load older" pages with `before`). `GET /api/admin/metrics/summary`
+is an admin-only JSON view of the same counters (uptime, requests, 4xx/5xx,
+busiest routes, users, instances, reporting instances, audit entries) that the
+**Platform** page renders as the System metrics panel. The Prometheus text at
+`/api/admin/metrics` is unchanged.
+
+## Connecting clients
+
+`GET /api/instances/{id}/connect[?client=NAME&user=USER]` (owner only) returns
+the endpoint, a `redis://` or `rediss://` connection string and ready-to-paste
+snippets for redis-cli, valkey-cli, ioredis, redis-py, go-redis, Lettuce and
+Jedis. The password is never included: every snippet reads `CMO_PASSWORD`.
+The endpoint comes from `CMO_INSTANCE_HOST` (may contain `{name}` or `{id}`;
+default is the public URL host), `CMO_INSTANCE_PORT` (default 6379) and
+`CMO_INSTANCE_TLS` (default true). The instance page in the console shows the
+same data in its Connect panel.
+
+## Snapshots
+
+`POST /api/instances/{id}/snapshots` (owner only, audited as
+`instance.snapshot`) records a request; only one may be open per instance.
+The node agent picks pending requests up from `GET /api/nodes/desired`
+(`snapshots`), runs `BGSAVE`, waits up to 30 seconds for it to finish and
+reports `completed`, `failed` or `started` (accepted, still running) to
+`POST /api/nodes/snapshots/{id}`. Finished snapshots never change.
+`GET /api/instances/{id}/snapshots` lists the history.

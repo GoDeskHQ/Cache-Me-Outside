@@ -58,6 +58,7 @@ COPY internal/cmod ./internal/cmod
 COPY internal/cmo ./internal/cmo
 COPY internal/agent ./internal/agent
 COPY internal/resp ./internal/resp
+COPY internal/compat ./internal/compat
 RUN test -z "$(gofmt -l cmd internal)" \
     && go vet ./... \
     && go test -race -count=1 ./... \
@@ -84,6 +85,7 @@ COPY cmd/cmo-agent ./cmd/cmo-agent
 COPY internal/cmo ./internal/cmo
 COPY internal/agent ./internal/agent
 COPY internal/resp ./internal/resp
+COPY internal/compat ./internal/compat
 ARG VERSION=dev
 RUN set -e; mkdir -p /out; \
     for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
@@ -114,6 +116,8 @@ COPY go.mod go.sum ./
 RUN go mod download
 COPY cmd/cmod ./cmd/cmod
 COPY internal/cmod ./internal/cmod
+COPY internal/compat ./internal/compat
+COPY internal/resp ./internal/resp
 COPY --from=web /src/web/dist /srv/web
 COPY deploy/ci/cmod-web-smoke.sh /usr/local/bin/cmod-web-smoke.sh
 RUN CGO_ENABLED=0 go build -o /usr/local/bin/cmod ./cmd/cmod \

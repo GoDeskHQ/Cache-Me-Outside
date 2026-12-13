@@ -56,6 +56,11 @@ type Config struct {
 	ReleaseVersion    string
 
 	WebDir string // directory with the built web app; empty disables it
+
+	// How clients reach instances (connection strings and snippets).
+	InstanceHost string // may contain {name} or {id}; default: the public URL host
+	InstancePort int
+	InstanceTLS  bool
 }
 
 // Getenv matches os.Getenv; tests pass a map lookup instead.
@@ -113,6 +118,11 @@ func Load(env Getenv) (Config, error) {
 		ReleaseChannel:       get("CMO_RELEASE_CHANNEL", "stable"),
 		ReleaseVersion:       get("CMO_RELEASE_VERSION", ""),
 		WebDir:               get("CMO_WEB_DIR", ""),
+		InstanceHost:         get("CMO_INSTANCE_HOST", ""),
+		InstanceTLS:          get("CMO_INSTANCE_TLS", "true") != "false",
+	}
+	if _, err := fmt.Sscan(get("CMO_INSTANCE_PORT", "6379"), &c.InstancePort); err != nil || c.InstancePort < 1 || c.InstancePort > 65535 {
+		errs = append(errs, fmt.Errorf("CMO_INSTANCE_PORT must be 1-65535"))
 	}
 	for _, p := range Plans {
 		up := strings.ToUpper(p)

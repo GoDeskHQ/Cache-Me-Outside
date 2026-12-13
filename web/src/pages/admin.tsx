@@ -1,4 +1,4 @@
-import { useMemo, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, date, type Coupon, type Lead } from "../api";
 import { Field, Notice, Stat, errText, useApi } from "../components/ui";
 import { Shredder } from "../components/Shredder";
@@ -177,7 +177,116 @@ export function Ops() {
             </ul>
           </section>
         </div>
+        <SystemMetrics />
       </>}
     </>
+  );
+}
+
+export type AuditEntry = { id: string; at: number; actor_email?: string; action: string; target?: string; result: string; ip?: string; detail?: string };
+const AUDIT_GROUPS: [string, string][] = [["", "All"], ["auth.", "Sign-in"], ["instance.", "Instances"], ["admin.", "Admin"], ["billing.", "Billing"], ["account.", "Account"]];
+const PAGE = 50;
+
+/** Merges a page of older entries, dropping any already shown. */
+export function mergeAudit(shown: AuditEntry[], page: AuditEntry[]) {
+  const seen = new Set(shown.map((e) => e.id));
+  return shown.concat(page.filter((e) => !seen.has(e.id)));
+}
+
+export function auditQuery(action: string, actor: string, before?: number) {
+  const q = new URLSearchParams({ limit: String(PAGE) });
+  if (action) q.set("action", action);
+  if (actor.trim()) q.set("actor", actor.trim());
+  if (before) q.set("before", String(before));
+  return "/api/admin/audit?" + q.toString();
+}
+
+const when = (t: number) => new Date(t * 1000).toISOString().replace("T", " ").slice(0, 19) + " UTC";
+
+export function Audit() {
+  const [action, setAction] = useState("");
+  const [actorInput, setActorInput] = useState("");
+  const [actor, setActor] = useState("");
+  const [rows, setRows] = useState<AuditEntry[]>([]);
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function load(reset: boolean) {
+    setBusy(true); setErr("");
+    try {
+      const before = reset || rows.length === 0 ? undefined : rows[rows.length - 1].at;
+      const r = await api<{ entries: AuditEntry[] }>("GET", auditQuery(action, actor, before));
+      // "before" is inclusive (same-second entries), so drop repeats and stop
+      // when a full page brings nothing new.
+      const next = reset ? r.entries : mergeAudit(rows, r.entries);
+      setMore(r.entries.length === PAGE && next.length > (reset ? 0 : rows.length));
+      setRows(next);
+    } catch (x) { setErr(errText(x)); } finally { setBusy(false); }
+  }
+  useEffect(() => { void load(true); }, [action, actor]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <header className="dash__head"><div><h1>Audit log</h1><p className="muted">Sign-ins, instance changes and admin actions, newest first. Secrets are never recorded.</p></div></header>
+      <div className="toolbar">
+        <nav className="pipeline" aria-label="Filter by action">
+          {AUDIT_GROUPS.map(([p, label]) => <button key={label} className={action === p ? "on" : ""} onClick={() => setAction(p)}>{label}</button>)}
+        </nav>
+        <form className="row" role="search" onSubmit={(e: FormEvent) => { e.preventDefault(); setActor(actorInput); }}>
+          <input type="email" aria-label="Filter by actor email" placeholder="actor email" value={actorInput} onChange={(e) => setActorInput(e.target.value)} />
+          <button className="btn">Filter</button>
+          {actor && <button type="button" className="link" onClick={() => { setActor(""); setActorInput(""); }}>Clear</button>}
+        </form>
+      </div>
+      {err && <Notice kind="error">{err}</Notice>}
+      <div className="table surface" role="table" aria-label="Audit log">
+        <div className="tr th tr--audit" role="row"><span>When</span><span>Action</span><span>Actor</span><span>Target</span><span>Result</span></div>
+        {!busy && rows.length === 0 && <p className="empty">No audit entries match this view.</p>}
+        {rows.map((e) => (
+          <div key={e.id} className="tr tr--audit" role="row">
+            <span className="mono">{when(e.at)}</span>
+            <span><code>{e.action}</code></span>
+            <span>{e.actor_email || <span className="muted">system</span>}{e.ip && <small className="muted"> · {e.ip}</small>}</span>
+            <span className="mono clip" title={e.detail || e.target}>{e.target || "—"}</span>
+            <span><span className={"pill pill--" + (e.result === "ok" ? "running" : "stopped")}>{e.result}</span></span>
+          </div>
+        ))}
+      </div>
+      <div className="row row--center">
+        {more && <button className="btn" disabled={busy} onClick={() => load(false)}>{busy ? "Loading…" : "Load older"}</button>}
+        {!more && rows.length > 0 && <span className="fine">End of log for this view.</span>}
+      </div>
+    </>
+  );
+}
+
+type Summary = { version: string; uptime_seconds: number; users: number; admins: number; instances: Record<string, number>; instances_reporting: number; audit_log_entries: number; requests_total: number; client_errors: number; server_errors: number; top_routes: { route: string; count: number; avg_ms: number }[] };
+
+export function uptime(s: number) {
+  const d = Math.floor(s / 86400), h = Math.floor((s % 86400) / 3600), m = Math.floor((s % 3600) / 60);
+  return d ? d + "d " + h + "h" : h ? h + "h " + m + "m" : m + "m";
+}
+
+function SystemMetrics() {
+  const { data, error, reload } = useApi<Summary>("/api/admin/metrics/summary");
+  useEffect(() => { const t = setInterval(reload, 30000); return () => clearInterval(t); }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  if (error) return <Notice kind="error">{error}</Notice>;
+  if (!data) return <p className="muted">Loading metrics…</p>;
+  const errRate = data.requests_total ? (data.server_errors / data.requests_total) * 100 : 0;
+  return (
+    <section className="surface form">
+      <div className="row row--between"><h2>System metrics</h2><span className="fine">Refreshes every 30s · Prometheus text at <code>/api/admin/metrics</code></span></div>
+      <div className="stats">
+        <Stat label="Uptime" value={uptime(data.uptime_seconds)} />
+        <Stat label="Requests" value={data.requests_total.toLocaleString("en-US")} />
+        <Stat label="5xx rate" value={errRate.toFixed(2) + "%"} tone={errRate < 1 ? "ok" : "warn"} />
+        <Stat label="4xx" value={data.client_errors.toLocaleString("en-US")} />
+        <Stat label="Reporting instances" value={data.instances_reporting} />
+        <Stat label="Audit entries" value={data.audit_log_entries.toLocaleString("en-US")} />
+      </div>
+      <ul className="list">
+        {data.top_routes.map((r) => <li key={r.route}><code>{r.route}</code><span>{r.count.toLocaleString("en-US")} req · {r.avg_ms.toFixed(1)} ms avg</span></li>)}
+        {data.top_routes.length === 0 && <li className="empty">No requests recorded since start.</li>}
+      </ul>
+    </section>
   );
 }

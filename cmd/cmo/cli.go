@@ -40,6 +40,11 @@ Control plane:
   cmo instances list|create|inspect|start|stop|delete|config|metrics [args]
   cmo instances acl list|add|remove INSTANCE [USERNAME]
   cmo instances keys list|add|revoke INSTANCE [KEY]
+  cmo instances connect INSTANCE [--client NAME] [--user USER]
+  cmo instances snapshot|snapshots INSTANCE
+
+Client compatibility:
+  cmo compat check --addr HOST:PORT [--tls] [--user USER] [--password-stdin]
 
 Server hosting (Linux):
   cmo host init|up|down|status|logs|backup|restore|upgrade|uninstall
@@ -84,6 +89,8 @@ func run(args []string, e env) int {
 		err = cmdWhoami(ctx, args[1:], e)
 	case "instances", "instance", "i":
 		err = cmdInstances(ctx, args[1:], e)
+	case "compat":
+		err = cmdCompat(ctx, args[1:], e)
 	case "host":
 		err = cmdHost(ctx, args[1:], e)
 	case "self-update":
@@ -285,7 +292,7 @@ func resolve(ctx context.Context, c *client.Client, ref string) (*instance, erro
 
 func cmdInstances(ctx context.Context, args []string, e env) error {
 	if len(args) == 0 {
-		return errors.New("usage: cmo instances list|create|inspect|start|stop|delete|config|metrics|acl|keys")
+		return errors.New("usage: cmo instances list|create|inspect|start|stop|delete|config|metrics|acl|keys|connect|snapshot|snapshots")
 	}
 	sub, rest := args[0], args[1:]
 	fs := flags("instances "+sub, e)
@@ -298,6 +305,8 @@ func cmdInstances(ctx context.Context, args []string, e env) error {
 	prefix := fs.String("prefix", "", "key prefix")
 	ttl := fs.Int("ttl-days", 90, "key lifetime in days")
 	rules := fs.String("rules", "", "ACL rules")
+	clientName := fs.String("client", "", "client for connect snippets (redis-cli, valkey-cli, ioredis, redis-py, go-redis, lettuce, jedis)")
+	aclUser := fs.String("user", "", "ACL username for connect snippets")
 	var sets multiFlag
 	fs.Var(&sets, "set", "setting key=value (config; repeatable)")
 	pos, err := parseInterspersed(fs, rest)
@@ -430,6 +439,10 @@ func cmdInstances(ctx context.Context, args []string, e env) error {
 			fmt.Fprintf(e.out, "%-18s %v\n", k+":", m[k])
 		}
 		return nil
+	case "connect":
+		return connectCmd(ctx, c, base, *clientName, *aclUser, *asJSON, e)
+	case "snapshot", "snapshots":
+		return snapshotCmd(ctx, c, base, sub == "snapshots", *asJSON, e)
 	case "acl":
 		return aclCmd(ctx, c, base, pos[1:], *rules, *asJSON, e)
 	case "keys":

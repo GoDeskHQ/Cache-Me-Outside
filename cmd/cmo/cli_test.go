@@ -37,6 +37,13 @@ func fakeServer(t *testing.T) (*httptest.Server, *[]string) {
 			w.Write([]byte(`{"user":{"email":"dev@example.com","role":"user"},"is_admin":false}`))
 		case "GET /api/instances":
 			w.Write([]byte(`{"instances":[{"id":"i1","name":"orders","status":"running","memory_mb":256,"eviction_policy":"allkeys-lru"}]}`))
+		case "GET /api/instances/i1/connect":
+			w.Write([]byte(`{"endpoint":{"host":"orders.cache.example","port":6379,"tls":true,"username":"app"},"connection_string":"rediss://app:<password>@orders.cache.example:6379","password_env":"CMO_PASSWORD","snippets":[{"client":"redis-py","language":"python","title":"redis-py","install":"pip install redis","code":"import redis\n"}]}`))
+		case "POST /api/instances/i1/snapshots":
+			w.WriteHeader(202)
+			w.Write([]byte(`{"id":"s1","status":"requested","requested_at":1}`))
+		case "GET /api/instances/i1/snapshots":
+			w.Write([]byte(`{"snapshots":[{"id":"s1","status":"completed","detail":"background save finished","requested_at":1}]}`))
 		case "DELETE /api/instances/i1", "DELETE /api/account/tokens/t1":
 			w.WriteHeader(204)
 		case "PATCH /api/instances/i1/config":
@@ -80,6 +87,15 @@ func TestLoginWhoamiInstancesLogout(t *testing.T) {
 		t.Fatal(out)
 	}
 	if code, out, _ = runCLI(t, "", "instances", "config", "orders", "--memory", "512"); code != 0 || !strings.Contains(out, "512MB") {
+		t.Fatal(out)
+	}
+	if code, out, _ = runCLI(t, "", "instances", "connect", "orders", "--client", "redis-py"); code != 0 || !strings.Contains(out, "rediss://app:<password>@") || !strings.Contains(out, "pip install redis") {
+		t.Fatal(out)
+	}
+	if code, out, _ = runCLI(t, "", "instances", "snapshot", "orders"); code != 0 || !strings.Contains(out, "s1 requested") {
+		t.Fatal(out)
+	}
+	if code, out, _ = runCLI(t, "", "instances", "snapshots", "orders"); code != 0 || !strings.Contains(out, "completed") {
 		t.Fatal(out)
 	}
 	if code, _, _ = runCLI(t, "nope\n", "instances", "delete", "orders"); code == 0 {

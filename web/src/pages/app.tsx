@@ -124,6 +124,8 @@ export function InstanceDetail({ id }: { id: string }) {
           <button className="btn">Create key</button>
         </form>
       </section>
+      <Connect base={base} users={acl.data?.acl_users.map((u) => u.username) ?? []} />
+      <Snapshots base={base} running={i.status === "running"} />
       <section className="surface form danger-zone">
         <h2>Delete instance</h2>
         <p className="muted">Deleting removes the instance, its ACL users and keys, and destroys its encryption key. This cannot be undone.</p>
@@ -302,5 +304,66 @@ export function Account() {
         </form>
       </section>
     </>
+  );
+}
+
+type Snippet = { client: string; language: string; title: string; install?: string; code: string };
+type ConnectInfo = { endpoint: { host: string; port: number; tls: boolean; username?: string }; connection_string: string; password_env: string; snippets: Snippet[] };
+
+function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
+  const [done, setDone] = useState(false);
+  return <button type="button" className="link" onClick={async () => { try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 1500); } catch { /* clipboard unavailable */ } }}>{done ? "Copied" : label}</button>;
+}
+
+export function Connect({ base, users }: { base: string; users: string[] }) {
+  const [user, setUser] = useState("");
+  const info = useApi<ConnectInfo>(base + "/connect" + (user ? "?user=" + encodeURIComponent(user) : ""));
+  const [tab, setTab] = useState("redis-cli");
+  const d = info.data;
+  const s = d?.snippets.find((x) => x.client === tab) ?? d?.snippets[0];
+  return (
+    <section className="surface form connect">
+      <div className="row row--between">
+        <h2>Connect</h2>
+        {users.length > 0 && <label className="row fine">ACL user <select aria-label="ACL user" value={user} onChange={(e) => setUser(e.target.value)}><option value="">{users[0]}</option>{users.slice(1).map((u) => <option key={u}>{u}</option>)}<option value="default">default</option></select></label>}
+      </div>
+      {info.error && <Notice kind="error">{info.error}</Notice>}
+      {d && s && <>
+        <p className="muted">Works with any Redis-compatible client. {d.endpoint.tls ? "TLS is required." : "TLS is off for this deployment."} Passwords are never shown here: export <code>{d.password_env}</code> with the ACL user password you saved when you created it.</p>
+        <div className="connstr"><code className="secret">{d.connection_string}</code><Copy text={d.connection_string} /></div>
+        <nav className="pipeline tabs" role="tablist" aria-label="Client">
+          {d.snippets.map((x) => <button key={x.client} role="tab" aria-selected={x.client === s.client} className={x.client === s.client ? "on" : ""} onClick={() => setTab(x.client)}>{x.title}</button>)}
+        </nav>
+        <div className="snippet" role="tabpanel">
+          {s.install && <p className="fine">Install: <code>{s.install}</code></p>}
+          <pre><code>{s.code}</code></pre>
+          <Copy text={s.code} label="Copy snippet" />
+        </div>
+        <p className="fine">Check protocol parity from your machine: <code>cmo compat check --addr {d.endpoint.host}:{d.endpoint.port}{d.endpoint.tls ? " --tls" : ""} --user {d.endpoint.username || "default"}</code></p>
+      </>}
+    </section>
+  );
+}
+
+type Snap = { id: string; status: string; detail?: string; requested_at: number; updated_at: number };
+
+export function Snapshots({ base, running }: { base: string; running: boolean }) {
+  const list = useApi<{ snapshots: Snap[] }>(base + "/snapshots");
+  const [err, setErr] = useState("");
+  const open = list.data?.snapshots.some((x) => x.status === "requested" || x.status === "started");
+  return (
+    <section className="surface form">
+      <div className="row row--between">
+        <h2>Snapshots</h2>
+        <button className="btn" disabled={!running || open} title={!running ? "Start the instance to take a snapshot" : undefined}
+          onClick={async () => { setErr(""); try { await api("POST", base + "/snapshots"); list.reload(); } catch (x) { setErr(errText(x)); } }}>{open ? "Snapshot in progress" : "Take snapshot"}</button>
+      </div>
+      <p className="muted">A snapshot asks the node to write a point-in-time save (BGSAVE). Status comes from the node, not from us guessing.</p>
+      {(err || list.error) && <Notice kind="error">{err || list.error}</Notice>}
+      <ul className="list">
+        {list.data?.snapshots.map((x) => <li key={x.id}><span>{date(x.requested_at)} {x.detail && <small className="muted">· {x.detail}</small>}</span><span className={"pill pill--" + (x.status === "completed" ? "running" : x.status === "failed" ? "stopped" : "pending")}>{x.status}</span></li>)}
+        {list.data?.snapshots.length === 0 && <li className="empty">No snapshots yet.</li>}
+      </ul>
+    </section>
   );
 }

@@ -6,7 +6,7 @@ import { SessionProvider } from "./session";
 import { nextState } from "./components/Shredder";
 import { clickPoint, trackingAllowed } from "./beacon";
 import { discounted, money } from "./api";
-import { heatAlpha } from "./pages/admin";
+import { auditQuery, heatAlpha, mergeAudit, uptime } from "./pages/admin";
 
 const render = (path: string, me: any = null) =>
   renderToString(<Router initial={path}><SessionProvider initial={me}><App /></SessionProvider></Router>);
@@ -16,6 +16,7 @@ describe("routing", () => {
     expect(matchRoute("/").name).toBe("/");
     expect(matchRoute("/pricing/").name).toBe("/pricing");
     expect(matchRoute("/admin").name).toBe("/admin/ops");
+    expect(matchRoute("/admin/audit").name).toBe("/admin/audit");
     expect(matchRoute("/app/instances/" + "a".repeat(32))).toEqual({ name: "/app/instance", param: "a".repeat(32) });
     expect(matchRoute("/app/instances/nope").name).toBe("404");
     expect(matchRoute("/wp-admin").name).toBe("404");
@@ -87,5 +88,28 @@ describe("helpers", () => {
   it("heat opacity scales to the busiest cell", () => {
     expect(heatAlpha(0, 0)).toBe(0);
     expect(heatAlpha(10, 10)).toBeCloseTo(0.85);
+  });
+});
+
+describe("audit log and metrics helpers", () => {
+  const admin = { user: { id: "1", email: "admin@cachemeoutside.io", role: "admin", email_verified: true, two_factor_enabled: false, sms_consent: false }, is_admin: true };
+  it("renders the audit page with filters for admins", () => {
+    const html = render("/admin/audit", admin);
+    expect(html).toContain("Audit log");
+    expect(html).toContain("Filter by actor email");
+    expect(html).toContain("Secrets are never recorded");
+  });
+  it("builds paginated, filtered queries", () => {
+    expect(auditQuery("", "")).toBe("/api/admin/audit?limit=50");
+    expect(auditQuery("auth.", " ops@example.com ", 1700000000)).toBe("/api/admin/audit?limit=50&action=auth.&actor=ops%40example.com&before=1700000000");
+  });
+  it("merges older pages without duplicates", () => {
+    const a = { id: "a", at: 3, action: "auth.login", result: "ok" }, b = { id: "b", at: 2, action: "auth.login", result: "ok" };
+    expect(mergeAudit([a, b], [b, { ...a, id: "c", at: 2 }]).map((e) => e.id)).toEqual(["a", "b", "c"]);
+  });
+  it("formats uptime", () => {
+    expect(uptime(59)).toBe("0m");
+    expect(uptime(3720)).toBe("1h 2m");
+    expect(uptime(90000)).toBe("1d 1h");
   });
 });

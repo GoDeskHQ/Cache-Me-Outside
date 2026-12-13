@@ -196,7 +196,12 @@ func (s *Server) desired(w http.ResponseWriter, r *http.Request) {
 		s.storeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"instances": is, "encryption_provider": s.Enc.Name()})
+	snaps, err := s.DB.PendingSnapshots(r.Context())
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"instances": is, "encryption_provider": s.Enc.Name(), "snapshots": snaps})
 }
 
 // report stores live state and metrics observed by a node agent.

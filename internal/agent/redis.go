@@ -29,6 +29,8 @@ type Target struct {
 type RedisProvider struct {
 	Targets map[string]Target
 	Exec    func(ctx context.Context, argv []string) error
+	// SnapshotWait bounds how long Snapshot waits for BGSAVE (default 30s).
+	SnapshotWait time.Duration
 }
 
 func LoadTargets(path string) (map[string]Target, error) {
@@ -113,6 +115,62 @@ func (p *RedisProvider) Observe(ctx context.Context, d Desired) (Observed, error
 		return Observed{}, errors.New("unexpected INFO reply")
 	}
 	return FromInfo(resp.ParseInfo(s)), nil
+}
+
+// Snapshot starts BGSAVE and waits briefly for it to finish. "started" means
+// the engine accepted the save but it was still running when we stopped
+// waiting; the next request will report the outcome honestly.
+func (p *RedisProvider) Snapshot(ctx context.Context, d Desired) (string, string) {
+	c, err := p.dial(ctx, p.Targets[d.ID])
+	if err != nil {
+		return "failed", "could not connect to the instance"
+	}
+	defer c.Close()
+	if v, err := c.Do("BGSAVE"); err != nil {
+		if strings.Contains(err.Error(), "in progress") {
+			return "started", "a background save was already in progress"
+		}
+		return "failed", clipDetail(err.Error())
+	} else if e, ok := v.(resp.Error); ok {
+		return "failed", clipDetail(string(e))
+	}
+	deadline := time.Now().Add(p.snapshotWait())
+	for {
+		v, err := c.Do("INFO", "persistence")
+		s, _ := v.(string)
+		if err != nil || s == "" {
+			return "started", "background save accepted"
+		}
+		info := resp.ParseInfo(s)
+		if info["rdb_bgsave_in_progress"] == "0" {
+			if info["rdb_last_bgsave_status"] == "ok" {
+				return "completed", "background save finished"
+			}
+			return "failed", "background save reported " + clipDetail(info["rdb_last_bgsave_status"])
+		}
+		if time.Now().After(deadline) {
+			return "started", "background save accepted and still running"
+		}
+		select {
+		case <-ctx.Done():
+			return "started", "background save accepted"
+		case <-time.After(250 * time.Millisecond):
+		}
+	}
+}
+
+func (p *RedisProvider) snapshotWait() time.Duration {
+	if p.SnapshotWait > 0 {
+		return p.SnapshotWait
+	}
+	return 30 * time.Second
+}
+
+func clipDetail(s string) string {
+	if len(s) > 200 {
+		return s[:200]
+	}
+	return s
 }
 
 // FromInfo maps INFO fields to an observation.

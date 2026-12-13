@@ -110,6 +110,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/admin/users", s.admin(s.listUsers))
 	m.HandleFunc("GET /api/admin/audit", s.admin(s.listAudit))
 	m.HandleFunc("GET /api/admin/metrics", s.metricsEndpoint)
+	m.HandleFunc("GET /api/admin/metrics/summary", s.admin(s.metricsSummary))
 
 	m.HandleFunc("GET /api/instances", s.authed(s.listInstances))
 	m.HandleFunc("POST /api/instances", s.authed(s.audited("instance.create", s.createInstance)))
@@ -129,6 +130,10 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/nodes/heartbeat", s.heartbeat)
 	m.HandleFunc("GET /api/nodes/desired", s.desired)
 	m.HandleFunc("POST /api/nodes/report", s.report)
+	m.HandleFunc("POST /api/nodes/snapshots/{sid}", s.reportSnapshot)
+	m.HandleFunc("GET /api/instances/{id}/connect", s.authed(s.connectInfo))
+	m.HandleFunc("GET /api/instances/{id}/snapshots", s.authed(s.listSnapshots))
+	m.HandleFunc("POST /api/instances/{id}/snapshots", s.authed(s.audited("instance.snapshot", s.requestSnapshot)))
 
 	m.HandleFunc("POST /api/billing/coupon/preview", s.authed(s.couponPreview))
 

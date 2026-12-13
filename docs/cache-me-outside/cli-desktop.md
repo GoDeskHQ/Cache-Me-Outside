@@ -28,6 +28,20 @@ overrides the directory). `cmo` refuses to read a credentials file that other
 users can read, and it never prints the token. ACL passwords and access-key
 secrets are shown once, as in the web console.
 
+### Connecting and compatibility
+
+    cmo instances connect orders --client redis-py   # connection string + snippet
+    cmo instances connect orders --user app --json   # all clients, machine-readable
+    cmo instances snapshot orders                    # request a BGSAVE snapshot
+    cmo instances snapshots orders                   # snapshot history
+    CMO_PASSWORD=... cmo compat check --addr cache.example.com:6379 --tls --user app
+
+`cmo compat check` is read-only. It runs PING, HELLO 3 (RESP3), INFO server,
+COMMAND COUNT, CLIENT SETNAME, ACL WHOAMI, MODULE LIST and CLUSTER INFO, then
+prints the engine, version, protocol, TLS and cluster mode with a pass/fail
+line per check. It exits non-zero when a check fails. Pass the password with
+`CMO_PASSWORD` or `--password-stdin`; it is never a flag.
+
 ## Hosting the control plane on a Linux server
 
 ```sh
