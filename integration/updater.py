@@ -8,7 +8,7 @@ https://gitgoat.io, repo CMO_RELEASE_REPO). --apply only runs when
 SELF_UPDATE_ENABLED=true. After writing, the new files are verified (manifest
 version, Python files compile); on failure the previous files are restored.
 
-A release tag looks like cmo-integration-v1.2.3 and carries
+A release tag looks like v1.2.3 (or the older cmo-integration-v1.2.3) and carries
 cache-me-outside-integration.tar.gz plus SHA256SUMS. The archive is applied
 only after the checksum matches, and only the known filenames are written.
 Nothing in this file is a secret, and a missing release is not an error.
@@ -82,14 +82,33 @@ def _get(url, allow, limit=2000000):
     return blob
 
 
-def choose(releases, prefix="cmo-integration-v"):
+PREFIXES = ("cmo-integration-v", "v")
+
+
+def tag_version(tag):
+    for prefix in PREFIXES:
+        if tag.startswith(prefix):
+            try:
+                return semver(tag[len(prefix):])
+            except ValueError:
+                return None
+    return None
+
+
+def choose(releases, prefix=None):
     best = None
     best_key = None
     for release in releases:
         tag = release.get("tag_name") or ""
-        if not tag.startswith(prefix):
+        if release.get("draft") or release.get("prerelease"):
             continue
-        key = semver(tag[len(prefix):])
+        if prefix is not None and not tag.startswith(prefix):
+            continue
+        if not any(a.get("name") == ASSET for a in release.get("assets") or []):
+            continue
+        key = tag_version(tag)
+        if key is None:
+            continue
         if best_key is None or key > best_key:
             best, best_key = release, key
     return best
@@ -160,7 +179,7 @@ def check(api=DEFAULT_API, dest=None):
     release = choose(releases)
     if not release:
         return {"status": "none", "version": "%d.%d.%d" % current}
-    remote = semver(release["tag_name"][len("cmo-integration-v"):])
+    remote = tag_version(release["tag_name"])
     return {
         "status": "update" if remote > current else "current",
         "version": "%d.%d.%d" % current,

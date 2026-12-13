@@ -211,6 +211,34 @@ func (a *Agent) Run(ctx context.Context) error {
 			continue
 		}
 		a.Log.Info("reconciled", "hosted", r.Hosted, "applied", r.Applied, "failed", r.Failed)
+		if err := markHealthy(a.Cfg.StateDir); err != nil {
+			a.Log.Warn("health marker", "err", err)
+		}
 		wait = iv
 	}
+}
+
+const healthFile = ".healthy"
+
+func markHealthy(dir string) error {
+	if dir == "" {
+		return nil
+	}
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, healthFile), []byte(time.Now().UTC().Format(time.RFC3339)+"\n"), 0o600)
+}
+
+// Healthy reports whether a reconcile cycle succeeded within maxAge; it backs
+// the container health check ("cmo-agent healthcheck").
+func Healthy(dir string, maxAge time.Duration) error {
+	st, err := os.Stat(filepath.Join(dir, healthFile))
+	if err != nil {
+		return errors.New("no successful reconcile yet")
+	}
+	if age := time.Since(st.ModTime()); age > maxAge {
+		return fmt.Errorf("last successful reconcile %s ago", age.Round(time.Second))
+	}
+	return nil
 }

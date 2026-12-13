@@ -1,0 +1,6 @@
+*
+!go.mod
+!go.sum
+!cmd/cmo-agent/**
+!internal/agent/**
+!internal/resp/**

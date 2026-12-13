@@ -167,6 +167,12 @@ services:
     volumes:
       - ./agent-state:/state
       - ./agent/targets.json:/etc/cmo-agent/targets.json:ro
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/cmo-agent", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
     depends_on:
       cmod:
         condition: service_healthy

@@ -1,0 +1,7 @@
+{
+  "REPLACE_WITH_INSTANCE_ID": {
+    "addr": "cmo-server:6379",
+    "username": "cmo_admin",
+    "password_file": "/run/secrets/cmo_admin_password"
+  }
+}

@@ -147,6 +147,14 @@ class Updater(unittest.TestCase):
         self.assertTrue(custom("https://releases.example/a"))
         self.assertFalse(updater.allow_for("http://releases.example/api")("http://releases.example/a"))
 
+    def test_release_workflow_tags_are_understood(self):
+        Release.releases[0]["tag_name"] = "v1.1.0"
+        Release.releases.append({"tag_name": "v9.0.0-rc.1", "prerelease": True, "assets": Release.releases[0]["assets"]})
+        Release.releases.append({"tag_name": "v9.9.9", "assets": []})
+        found = updater.check(self.api, self.dest)
+        self.assertEqual(found["status"], "update")
+        self.assertEqual(found["remote"], "1.1.0")
+
     def test_no_release_is_not_a_failure(self):
         Release.releases = []
         found = updater.check(self.api, self.dest)

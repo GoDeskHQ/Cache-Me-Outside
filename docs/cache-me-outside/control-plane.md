@@ -96,3 +96,20 @@ See [cli-desktop.md](cli-desktop.md) for the `cmo` CLI, `cmo host` single-server
 hosting, `cmo-agent` (desired state from `GET /api/nodes/desired`, observed
 health and metrics to `POST /api/nodes/report`), GitGoat self-update and the
 Electron desktop app.
+
+## Audit log and metrics
+
+- **Audit log:** `GET /api/admin/audit` (admin only; filters `action` — exact
+  or a prefix ending in `.`, e.g. `auth.` — plus `actor`, `before` and
+  `limit`). It is append-only and records sign-ins and failed sign-ins, 2FA
+  challenges and verifications, profile, 2FA and token changes, coupon and CRM
+  changes, and instance create, config, start, stop and delete, ACL and key
+  changes. Each entry has the actor, target, result, client IP and a small
+  detail object. Passwords, tokens and codes are never recorded.
+- **Metrics:** `GET /api/admin/metrics` returns Prometheus text: build info,
+  uptime, users, admins, instances by status, instances reporting through an
+  agent, audit log size, goroutines, request counts and latency by route
+  pattern, and audit events by action. It needs an admin session or the node
+  token as a bearer token and is never public.
+
+See [release.md](release.md) for the release workflow and the production stack.

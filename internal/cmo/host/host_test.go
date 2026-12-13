@@ -32,7 +32,7 @@ func TestComposeHardening(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"read_only: true", "no-new-privileges:true", "cap_drop: [ALL]", "127.0.0.1:", "healthcheck", "/usr/local/bin/cmod", "STRIPE_SECRET_KEY_FILE", "/run/secrets/", "${CMO_SUBNET:-10.242.64.0/24}", "cmo-agent"} {
+	for _, want := range []string{"read_only: true", "no-new-privileges:true", "cap_drop: [ALL]", "127.0.0.1:", "healthcheck", "/usr/local/bin/cmod", "STRIPE_SECRET_KEY_FILE", "/run/secrets/", "${CMO_SUBNET:-10.242.64.0/24}", "cmo-agent", "cmo-agent\", \"healthcheck"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("compose missing %q", want)
 		}

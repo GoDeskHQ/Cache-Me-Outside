@@ -123,6 +123,11 @@ func (s *Server) resendVerification(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) startSession(w http.ResponseWriter, r *http.Request, u *store.User, issueToken bool, tokenName string) {
+	via := "session"
+	if issueToken {
+		via = "token"
+	}
+	s.record(r, u, "", "auth.login", "", "ok", map[string]any{"via": via})
 	if issueToken {
 		if tokenName == "" {
 			tokenName = "cli"
@@ -160,10 +165,12 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	u, err := s.DB.UserByEmail(r.Context(), config.NormalizeEmail(in.Email))
 	if err != nil {
 		auth.Equalize(in.Password)
+		s.record(r, nil, in.Email, "auth.login", "", "failed", map[string]any{"reason": "credentials"})
 		writeErr(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
 	if !auth.VerifyPassword(u.PasswordHash, in.Password) || u.Disabled {
+		s.record(r, u, "", "auth.login", "", "failed", map[string]any{"reason": "credentials"})
 		writeErr(w, http.StatusUnauthorized, "invalid email or password")
 		return
 	}
@@ -173,6 +180,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusServiceUnavailable, "could not send the sign-in code; try again later")
 			return
 		}
+		s.record(r, u, "", "auth.2fa_challenge", "", "ok", nil)
 		writeJSON(w, http.StatusAccepted, map[string]any{"two_factor_required": true, "challenge_id": id})
 		return
 	}
@@ -195,9 +203,11 @@ func (s *Server) login2FA(w http.ResponseWriter, r *http.Request) {
 		_, err = s.DB.CheckEmailCode(r.Context(), in.ChallengeID, u.ID, "login", func(h string) bool { return auth.Equal(h, auth.Hash(in.Code)) })
 	}
 	if err != nil || u.Disabled {
+		s.record(r, nil, in.Email, "auth.2fa_verify", "", "failed", nil)
 		writeErr(w, http.StatusUnauthorized, "invalid or expired code")
 		return
 	}
+	s.record(r, u, "", "auth.2fa_verify", "", "ok", nil)
 	s.startSession(w, r, u, in.IssueToken, in.TokenName)
 }
 

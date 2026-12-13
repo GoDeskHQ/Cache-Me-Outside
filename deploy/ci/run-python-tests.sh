@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
-# Run every Python helper test (tools/, site/, integration/, sdk/python) and report all failures.
+# Run every Python helper test (tools/, site/, integration/, deploy/ci/, sdk/python) and report all failures.
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 fail=0; total=0
-mapfile -t tests < <(git ls-files 'tools/**/test_*.py' 'site/test_*.py' 'integration/test_*.py' 'sdk/python/tests/test_*.py' | sort)
+mapfile -t tests < <(git ls-files 'tools/**/test_*.py' 'site/test_*.py' 'integration/test_*.py' 'deploy/ci/test_*.py' 'sdk/python/tests/test_*.py' | sort)
 for t in "${tests[@]}"; do
     total=$((total + 1))
     dir="$(dirname "$t")"

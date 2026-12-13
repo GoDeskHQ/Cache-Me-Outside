@@ -1,0 +1,167 @@
+name: CMO Release
+
+# Runs on GitGoat Actions only. Publishes private OCI images to the GitGoat
+# container registry and a GitGoat Release with checksummed binaries, which is
+# where cmo self-update, cmo host upgrade and integration/updater.py fetch from.
+# Nothing here uses GitHub-hosted services or another registry.
+#
+# Publishing token: CMO_RELEASE_TOKEN (a GitGoat token with package write and
+# release write on this repository). Without it the job token is used.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version to release, without the leading v (e.g. 1.4.0)"
+        required: true
+
+concurrency:
+  group: cmo-release-${{ github.ref_name }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  verify:
+    name: Verification gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Version
+        id: v
+        env:
+          INPUT_VERSION: ${{ github.event.inputs.version }}
+          REF_TYPE: ${{ github.ref_type }}
+          REF_NAME: ${{ github.ref_name }}
+        run: |
+          if [ "$REF_TYPE" = "tag" ]; then v="${REF_NAME#v}"; else v="$INPUT_VERSION"; fi
+          echo "$v" | grep -Eq '^[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.]+)?$' || { echo "bad version: $v"; exit 1; }
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+
+      - name: Guards (workflows, branding, compose pins)
+        run: |
+          python3 deploy/ci/check-workflows.py
+          python3 deploy/ci/check-branding.py
+          python3 deploy/ci/check-compose-networks.py
+
+      - name: License headers (REUSE)
+        run: |
+          python3 -m venv "${{ runner.temp }}/reuse"
+          "${{ runner.temp }}/reuse/bin/pip" install --quiet reuse
+          "${{ runner.temp }}/reuse/bin/reuse" lint
+
+      - name: Python helper tests
+        run: deploy/ci/run-python-tests.sh
+
+      - name: Go vet and race tests (cmod, cmo, cmo-agent)
+        run: docker build -f deploy/ci/Dockerfile.server --target cmod -t cmo-rel-go .
+
+      - name: Web app build and built-shell check
+        run: docker build -f deploy/ci/Dockerfile.server --target web -t cmo-rel-web .
+
+      - name: cmod serving the built app (live smoke)
+        run: docker build -f deploy/ci/Dockerfile.server --target cmod-web-smoke -t cmo-rel-web-smoke .
+
+      - name: Desktop app check, tests and build
+        run: docker build -f deploy/ci/Dockerfile.server --target desktop -t cmo-rel-desktop .
+
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+
+  publish:
+    name: Images, binaries and GitGoat Release
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      VERSION: ${{ needs.verify.outputs.version }}
+      SHA: ${{ github.sha }}
+      SERVER_URL: ${{ github.server_url }}
+      REPO: ${{ github.repository }}
+      ACTOR: ${{ github.actor }}
+      CMO_RELEASE_TOKEN: ${{ secrets.CMO_RELEASE_TOKEN || secrets.GITHUB_TOKEN }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Registry login (GitGoat)
+        run: |
+          reg="${SERVER_URL#https://}"; reg="${reg%%/*}"
+          owner="$(echo "${REPO%%/*}" | tr '[:upper:]' '[:lower:]')"
+          echo "REGISTRY=$reg" >> "$GITHUB_ENV"
+          echo "IMAGE_BASE=$reg/$owner/cache-me-outside" >> "$GITHUB_ENV"
+          printf '%s' "$CMO_RELEASE_TOKEN" | docker login "$reg" -u "$ACTOR" --password-stdin
+
+      - name: Build and push images (cmo-server, cmod, cmo-agent)
+        run: |
+          set -eu
+          mkdir -p dist
+          short="$(echo "$SHA" | cut -c1-12)"
+          build() {
+            name="$1"; shift
+            docker build --pull --build-arg VERSION="$VERSION" \
+              --label org.opencontainers.image.version="$VERSION" \
+              --label org.opencontainers.image.revision="$SHA" \
+              -t "$IMAGE_BASE/$name:$VERSION" -t "$IMAGE_BASE/$name:sha-$short" "$@" .
+            for tag in "$VERSION" "sha-$short"; do docker push "$IMAGE_BASE/$name:$tag"; done
+            case "$VERSION" in *-*) ;; *) docker tag "$IMAGE_BASE/$name:$VERSION" "$IMAGE_BASE/$name:latest"; docker push "$IMAGE_BASE/$name:latest" ;; esac
+            digest="$(docker inspect --format '{{index .RepoDigests 0}}' "$IMAGE_BASE/$name:$VERSION")"
+            echo "$name $VERSION $digest" | tee -a dist/images.txt
+          }
+          build cmo-server -f Dockerfile
+          build cmod -f deploy/cmod/Dockerfile
+          build cmo-agent -f deploy/agent/Dockerfile
+
+      - name: Cross-compile cmo and cmo-agent
+        run: |
+          set -eu
+          docker build -f deploy/ci/Dockerfile.server --target release-bins --build-arg VERSION="$VERSION" -t cmo-rel-bins .
+          id="$(docker create cmo-rel-bins true)"
+          docker cp "$id:/out/." dist/
+          docker rm "$id" >/dev/null
+
+      - name: Integration package
+        run: |
+          set -eu
+          pkg="${{ runner.temp }}/pkg"; rm -rf "$pkg"; mkdir -p "$pkg"
+          cp integration/cache_me_outside.py integration/cache-me-outside.js integration/sidecar.py integration/updater.py "$pkg/"
+          python3 - "$pkg/manifest.json" <<'PY'
+          import json, os, sys
+          m = json.load(open("integration/manifest.json"))
+          m["version"] = os.environ["VERSION"].split("-")[0]
+          json.dump(m, open(sys.argv[1], "w"), indent=2)
+          PY
+          tar -C "${{ runner.temp }}" -czf dist/cache-me-outside-integration.tar.gz pkg
+
+      - name: Checksums
+        run: |
+          cd dist
+          rm -f SHA256SUMS
+          sha256sum -- * > "${{ runner.temp }}/SHA256SUMS"
+          mv "${{ runner.temp }}/SHA256SUMS" SHA256SUMS
+          cat SHA256SUMS
+
+      - name: Publish the GitGoat Release
+        env:
+          CMO_RELEASE_BASE_URL: ${{ github.server_url }}
+          CMO_RELEASE_REPO: ${{ github.repository }}
+        run: |
+          {
+            echo "Cache Me Outside v$VERSION"
+            echo
+            echo "Images (private, GitGoat registry):"
+            sed 's/^/- /' dist/images.txt
+            echo
+            echo "Verify downloads with SHA256SUMS. cmo self-update and integration/updater.py check it before applying."
+          } > "${{ runner.temp }}/notes.md"
+          python3 deploy/ci/publish-release.py --tag "v$VERSION" --sha "$SHA" --dir dist --notes "${{ runner.temp }}/notes.md"
+
+      - name: Registry logout
+        if: always()
+        run: docker logout "${REGISTRY:-gitgoat.io}" || true

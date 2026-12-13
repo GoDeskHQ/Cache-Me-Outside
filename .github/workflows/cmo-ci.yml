@@ -139,6 +139,12 @@ jobs:
       - name: Go vet, unit and integration tests with -race, static build
         run: docker build -f deploy/ci/Dockerfile.server --target cmod -t cmo-ci-cmod .
 
+      - name: Release binaries (cross-compile check)
+        run: docker build -f deploy/ci/Dockerfile.server --target release-bins --build-arg VERSION=0.0.0-ci -t cmo-ci-release-bins .
+
+      - name: cmo-agent image
+        run: docker build -f deploy/agent/Dockerfile -t cmo-ci-agent .
+
   web:
     name: Web app (typecheck, tests, build, built-shell, live smoke)
     runs-on: ubuntu-latest

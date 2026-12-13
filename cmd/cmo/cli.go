@@ -640,7 +640,7 @@ func cmdSelfUpdate(ctx context.Context, args []string, e env) error {
 	if err := fs.Parse(args); err != nil {
 		return err
 	}
-	u := &selfupdate.Updater{BaseURL: firstNonEmpty(e.getenv("CMO_RELEASE_BASE_URL"), selfupdate.DefaultBaseURL), Repo: firstNonEmpty(e.getenv("CMO_RELEASE_REPO"), selfupdate.DefaultRepo), Prefix: "cmo-v", Binary: "cmo", Current: version}
+	u := &selfupdate.Updater{BaseURL: firstNonEmpty(e.getenv("CMO_RELEASE_BASE_URL"), selfupdate.DefaultBaseURL), Repo: firstNonEmpty(e.getenv("CMO_RELEASE_REPO"), selfupdate.DefaultRepo), Prefix: "v", Binary: "cmo", Current: version}
 	v, newer, err := u.Check(ctx)
 	if err != nil {
 		return err

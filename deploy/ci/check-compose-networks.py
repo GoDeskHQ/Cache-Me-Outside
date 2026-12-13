@@ -25,6 +25,7 @@ COMBOS = [
     ["docker-compose.yml", "docker-compose.proxy-net.yml"],
     ["docker-compose.yml", "docker-compose.tenants.yml", "docker-compose.proxy-net.yml"],
     ["docker-compose.node.yml"],
+    ["prod/docker-compose.yml"],
 ]
 ENV = "CMO_ADMIN_PASSWORD=x%s\nCMO_APP_PASSWORD=y%s\nCMO_ANNOUNCE_IP=127.0.0.1\nCMO_ADMIN_TOKEN=%s\n" % ("a" * 31, "b" * 31, "t" * 32)
 
@@ -103,7 +104,8 @@ def main():
     for path in tracked:
         base = os.path.basename(path)
         if base.startswith("docker-compose") and base.endswith((".yml", ".yaml")):
-            if os.path.dirname(path) != "deploy" or base not in covered:
+            rel = path[len("deploy/"):] if path.startswith("deploy/") else None
+            if rel is None or rel not in covered:
                 problems.append("compose file not covered by check-compose-networks.py: " + path)
     if problems:
         print("Compose network pin check FAILED:")

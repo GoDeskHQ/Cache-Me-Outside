@@ -81,7 +81,7 @@ instance ids to addresses and password files), `CMO_AGENT_STATE`,
 Releases come from the GitGoat Releases API: `CMO_RELEASE_BASE_URL` (default
 `https://gitgoat.io`) and `CMO_RELEASE_REPO`.
 
-- `cmo self-update --check` reports whether a newer `cmo-vX.Y.Z` release exists.
+- `cmo self-update --check` reports whether a newer `vX.Y.Z` release exists (prereleases are ignored).
 - `cmo self-update` applies it only when `SELF_UPDATE_ENABLED=true`. It
   downloads the platform asset and `SHA256SUMS` from the release host only,
   verifies the SHA-256 digest before changing anything, swaps the binary

@@ -15,6 +15,7 @@ import (
 	"context"
 	"fmt"
 	"log/slog"
+	"net/url"
 	"os"
 	"os/signal"
 	"strings"
@@ -38,9 +39,31 @@ func env(k, def string) string {
 	return def
 }
 
+// serverURLAllowed: https anywhere; plain http only for loopback or a
+// single-label host (a service name on a private container network).
+func serverURLAllowed(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil || u.Host == "" {
+		return false
+	}
+	if u.Scheme == "https" {
+		return true
+	}
+	h := u.Hostname()
+	return u.Scheme == "http" && (h == "localhost" || h == "127.0.0.1" || h == "::1" || (!strings.Contains(h, ".") && !strings.Contains(h, ":")))
+}
+
 func main() {
 	if len(os.Args) > 1 && os.Args[1] == "version" {
 		fmt.Println(version)
+		return
+	}
+	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
+		iv, _ := time.ParseDuration(env("CMO_AGENT_INTERVAL", "15s"))
+		if err := agent.Healthy(env("CMO_AGENT_STATE", "/var/lib/cmo-agent"), 3*iv+30*time.Second); err != nil {
+			fmt.Fprintln(os.Stderr, "unhealthy:", err)
+			os.Exit(1)
+		}
 		return
 	}
 	log := slog.New(slog.NewJSONHandler(os.Stderr, nil))
@@ -54,8 +77,8 @@ func main() {
 		log.Error("CMO_SERVER_URL and CMO_NODE_TOKEN are required")
 		os.Exit(2)
 	}
-	if !strings.HasPrefix(cfg.ServerURL, "https://") && !strings.HasPrefix(cfg.ServerURL, "http://127.0.0.1") && !strings.HasPrefix(cfg.ServerURL, "http://localhost") {
-		log.Error("CMO_SERVER_URL must use https (plain http only for localhost)")
+	if !serverURLAllowed(cfg.ServerURL) {
+		log.Error("CMO_SERVER_URL must use https (plain http only for localhost or a private service name)")
 		os.Exit(2)
 	}
 	targets := map[string]agent.Target{}

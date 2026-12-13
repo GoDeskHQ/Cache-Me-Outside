@@ -17,10 +17,10 @@ import (
 func server(t *testing.T, bin []byte, sum string) *httptest.Server {
 	var srv *httptest.Server
 	srv = httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		name := fmt.Sprintf("cmo_%s_%s", goos(), goarch())
+		name := assetName("cmo", goos(), goarch())
 		switch {
 		case r.URL.Path == "/api/v1/repos/acme/cmo/releases":
-			fmt.Fprintf(w, `[{"tag_name":"cmo-v1.3.0","prerelease":true,"assets":[]},{"tag_name":"cmo-v1.2.0","assets":[{"name":"%s","browser_download_url":"%s/dl/bin"},{"name":"SHA256SUMS","browser_download_url":"%s/dl/sums"}]},{"tag_name":"cmo-v1.1.0","assets":[]},{"tag_name":"other-v9.0.0","assets":[]}]`, name, srv.URL, srv.URL)
+			fmt.Fprintf(w, `[{"tag_name":"v1.3.0","prerelease":true,"assets":[]},{"tag_name":"v1.2.0","assets":[{"name":"%s","browser_download_url":"%s/dl/bin"},{"name":"SHA256SUMS","browser_download_url":"%s/dl/sums"}]},{"tag_name":"v1.1.0","assets":[]},{"tag_name":"other-v9.0.0","assets":[]}]`, name, srv.URL, srv.URL)
 		case r.URL.Path == "/dl/bin":
 			w.Write(bin)
 		case r.URL.Path == "/dl/sums":
@@ -38,7 +38,7 @@ func sha(b []byte) string { s := sha256.Sum256(b); return hex.EncodeToString(s[:
 func newU(t *testing.T, base string, verify func(context.Context, string, string) error) (*Updater, string) {
 	exe := filepath.Join(t.TempDir(), "cmo")
 	os.WriteFile(exe, []byte("old"), 0o755)
-	return &Updater{BaseURL: base, Repo: "acme/cmo", Prefix: "cmo-v", Binary: "cmo", Current: "1.1.0", Exe: exe, Verify: verify}, exe
+	return &Updater{BaseURL: base, Repo: "acme/cmo", Prefix: "v", Binary: "cmo", Current: "1.1.0", Exe: exe, Verify: verify}, exe
 }
 
 func TestCheckPicksNewestStable(t *testing.T) {
@@ -95,5 +95,11 @@ func TestRefusesOtherHostsAndPlainHTTP(t *testing.T) {
 	u = &Updater{BaseURL: "https://gitgoat.io"}
 	if u.allowed("https://evil.example/x") || !u.allowed("https://gitgoat.io/x") {
 		t.Fatal("host allowlist")
+	}
+}
+
+func TestAssetNames(t *testing.T) {
+	if assetName("cmo", "windows", "amd64") != "cmo_windows_amd64.exe" || assetName("cmo-agent", "linux", "arm64") != "cmo-agent_linux_arm64" {
+		t.Fatal("asset names drifted from the release workflow")
 	}
 }

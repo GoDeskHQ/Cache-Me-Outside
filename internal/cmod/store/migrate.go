@@ -46,6 +46,11 @@ var migrations = []migration{
 	{5, "observed instance state", []string{
 		"CREATE TABLE instance_observed (instance_id TEXT PRIMARY KEY REFERENCES instances(id) ON DELETE CASCADE, node TEXT NOT NULL, status TEXT NOT NULL, used_memory_bytes BIGINT NOT NULL DEFAULT 0, max_memory_bytes BIGINT NOT NULL DEFAULT 0, keys_count BIGINT NOT NULL DEFAULT 0, ops_per_sec DOUBLE PRECISION NOT NULL DEFAULT 0, hit_ratio DOUBLE PRECISION NOT NULL DEFAULT 0, connected_clients BIGINT NOT NULL DEFAULT 0, updated_at BIGINT NOT NULL)",
 	}},
+	{6, "audit log", []string{
+		"CREATE TABLE audit_log (id TEXT PRIMARY KEY, at BIGINT NOT NULL, actor_id TEXT NOT NULL DEFAULT '', actor_email TEXT NOT NULL DEFAULT '', action TEXT NOT NULL, target TEXT NOT NULL DEFAULT '', result TEXT NOT NULL, ip TEXT NOT NULL DEFAULT '', detail TEXT NOT NULL DEFAULT '')",
+		"CREATE INDEX audit_log_at ON audit_log (at)",
+		"CREATE INDEX audit_log_action ON audit_log (action, at)",
+	}},
 }
 
 // Migrate applies every pending migration, each in its own transaction.

@@ -181,9 +181,18 @@ func (u *Updater) Latest(ctx context.Context) (*Release, string, error) {
 	return best, bestS, nil
 }
 
-// AssetName is e.g. cmo_linux_amd64.
+// AssetName is e.g. cmo_linux_amd64 (cmo_windows_amd64.exe on Windows); it
+// matches the names the release workflow publishes.
 func (u *Updater) AssetName() string {
-	return fmt.Sprintf("%s_%s_%s", u.Binary, runtime.GOOS, runtime.GOARCH)
+	return assetName(u.Binary, runtime.GOOS, runtime.GOARCH)
+}
+
+func assetName(bin, goos, goarch string) string {
+	n := fmt.Sprintf("%s_%s_%s", bin, goos, goarch)
+	if goos == "windows" {
+		n += ".exe"
+	}
+	return n
 }
 
 // Check reports the newest version and whether it is newer than Current.

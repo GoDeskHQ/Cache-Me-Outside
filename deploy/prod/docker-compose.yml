@@ -1,0 +1,145 @@
+# Cache Me Outside production stack: cmod (API + web console), cmo-server
+# (the cache engine) and cmo-agent, published only through Traefik over HTTPS.
+#
+#   cp .env.example .env && edit it, create the files in ./secrets/, then
+#   docker compose --env-file .env up -d --wait
+#
+# Nothing listens on a LAN address. The only host ports are bound to 127.0.0.1
+# for local health checks and maintenance; users reach the console through the
+# Traefik router below. See README.md.
+
+name: ${CMO_PROJECT:-cmo-prod}
+
+x-hardening: &hardening
+  read_only: true
+  cap_drop: [ALL]
+  security_opt: ["no-new-privileges:true"]
+  restart: unless-stopped
+  init: true
+  logging:
+    driver: json-file
+    options: {max-size: "10m", max-file: "5"}
+
+services:
+  cmod:
+    <<: *hardening
+    image: ${CMOD_IMAGE:-gitgoat.io/godeskadmin/cache-me-outside/cmod:latest}
+    user: "65532:65532"
+    tmpfs: ["/tmp:rw,noexec,nosuid,size=16m"]
+    environment:
+      CMO_LISTEN: 0.0.0.0:8080
+      CMO_DATABASE_URL: sqlite:///data/cmod.db
+      CMO_WEB_DIR: /srv/web
+      CMO_PUBLIC_URL: https://${CMO_DOMAIN:-cmo.example.com}
+      CMO_ADMIN_EMAIL: ${CMO_ADMIN_EMAIL:-admin@example.com}
+      CMO_TRUST_PROXY: "true"
+      CMO_NODE_TOKEN_FILE: /run/secrets/node_token
+      CMO_STRIPE_SECRET_KEY_FILE: /run/secrets/stripe_secret_key
+      CMO_STRIPE_WEBHOOK_SECRET_FILE: /run/secrets/stripe_webhook_secret
+      CMO_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
+    secrets: [node_token, stripe_secret_key, stripe_webhook_secret, smtp_password]
+    volumes:
+      - cmod-data:/data
+    ports:
+      - "127.0.0.1:${CMOD_LOCAL_PORT:-18080}:8080"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/cmod", "healthcheck"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    networks: [cmo, traefik]
+    labels:
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      traefik.http.routers.cmo.rule: Host(`${CMO_DOMAIN:-cmo.example.com}`)
+      traefik.http.routers.cmo.entrypoints: ${TRAEFIK_ENTRYPOINT:-websecure}
+      traefik.http.routers.cmo.tls: "true"
+      traefik.http.routers.cmo.tls.certresolver: ${TRAEFIK_CERTRESOLVER:-letsencrypt}
+      traefik.http.routers.cmo.middlewares: cmo-headers
+      traefik.http.middlewares.cmo-headers.headers.stsSeconds: "31536000"
+      traefik.http.middlewares.cmo-headers.headers.stsIncludeSubdomains: "true"
+      traefik.http.services.cmo.loadbalancer.server.port: "8080"
+
+  cmo-server:
+    <<: *hardening
+    image: ${CMO_SERVER_IMAGE:-gitgoat.io/godeskadmin/cache-me-outside/cmo-server:latest}
+    user: "999:999"
+    tmpfs: ["/tmp:rw,mode=1777,size=32m"]
+    environment:
+      CMO_ROLE: standalone
+      CMO_MAXMEMORY: ${CMO_MAXMEMORY:-512mb}
+      CMO_MAXMEMORY_POLICY: ${CMO_MAXMEMORY_POLICY:-allkeys-lru}
+      CMO_ADMIN_USER_FILE: /run/secrets/cmo_admin_user
+      CMO_ADMIN_PASSWORD_FILE: /run/secrets/cmo_admin_password
+      CMO_APP_USER_FILE: /run/secrets/cmo_app_user
+      CMO_APP_PASSWORD_FILE: /run/secrets/cmo_app_password
+    secrets: [cmo_admin_user, cmo_admin_password, cmo_app_user, cmo_app_password]
+    volumes:
+      - server-data:/data
+    ports:
+      - "127.0.0.1:${CMO_SERVER_LOCAL_PORT:-16379}:6379"
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/healthcheck.sh"]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 15s
+    mem_limit: ${CMO_SERVER_CONTAINER_MEMORY:-768m}
+    stop_grace_period: 20s
+    networks: [cmo]
+
+  cmo-agent:
+    <<: *hardening
+    image: ${CMO_AGENT_IMAGE:-gitgoat.io/godeskadmin/cache-me-outside/cmo-agent:latest}
+    user: "65532:65532"
+    environment:
+      CMO_SERVER_URL: http://cmod:8080
+      CMO_NODE_TOKEN_FILE: /run/secrets/node_token
+      CMO_NODE_NAME: ${CMO_NODE_NAME:-prod-1}
+      CMO_AGENT_STATE: /state
+      CMO_AGENT_TARGETS: /run/secrets/agent_targets
+      CMO_AGENT_INTERVAL: ${CMO_AGENT_INTERVAL:-15s}
+      CMO_ENCRYPTOGLYPH_URL: ${CMO_ENCRYPTOGLYPH_URL:-}
+    secrets: [node_token, agent_targets, cmo_admin_password]
+    volumes:
+      - agent-state:/state
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/cmo-agent", "healthcheck"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 60s
+    depends_on:
+      cmod: {condition: service_healthy}
+      cmo-server: {condition: service_healthy}
+    networks: [cmo]
+
+volumes:
+  cmod-data:
+  server-data:
+  agent-state:
+
+secrets:
+  node_token: {file: ./secrets/node_token}
+  stripe_secret_key: {file: ./secrets/stripe_secret_key}
+  stripe_webhook_secret: {file: ./secrets/stripe_webhook_secret}
+  smtp_password: {file: ./secrets/smtp_password}
+  cmo_admin_user: {file: ./secrets/cmo_admin_user}
+  cmo_admin_password: {file: ./secrets/cmo_admin_password}
+  cmo_app_user: {file: ./secrets/cmo_app_user}
+  cmo_app_password: {file: ./secrets/cmo_app_password}
+  agent_targets: {file: ./secrets/agent_targets.json}
+
+networks:
+  cmo:
+    name: ${CMO_NETWORK:-cmo-prod}
+    # Pinned on purpose: an unpinned network can be handed a pool that overlaps
+    # the LAN. Never use a range listed in CMO_RESERVED_SUBNETS.
+    ipam:
+      driver: default
+      config:
+        - subnet: ${CMO_SUBNET:-10.242.64.0/24}
+  traefik:
+    external: true
+    name: ${TRAEFIK_NETWORK:-traefik}

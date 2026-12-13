@@ -72,6 +72,30 @@ RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run typecheck && npm test && npm run build && npm run check:shell
 
+# Release binaries: cmo for Linux, macOS and Windows, cmo-agent for Linux.
+# Names match what cmo self-update looks for (cmo_<os>_<arch>[.exe]).
+FROM base AS release-bins
+ENV GOTOOLCHAIN=local CGO_ENABLED=0
+WORKDIR /src/cmod
+COPY go.mod go.sum ./
+RUN go mod download && go mod verify
+COPY cmd/cmo ./cmd/cmo
+COPY cmd/cmo-agent ./cmd/cmo-agent
+COPY internal/cmo ./internal/cmo
+COPY internal/agent ./internal/agent
+COPY internal/resp ./internal/resp
+ARG VERSION=dev
+RUN set -e; mkdir -p /out; \
+    for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
+        os="${t%/*}"; arch="${t#*/}"; ext=""; [ "$os" = windows ] && ext=".exe"; \
+        GOOS="$os" GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "/out/cmo_${os}_${arch}${ext}" ./cmd/cmo; \
+    done; \
+    for arch in amd64 arm64; do \
+        GOOS=linux GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "/out/cmo-agent_linux_${arch}" ./cmd/cmo-agent; \
+    done; \
+    /out/cmo_linux_amd64 version | grep -qx "$VERSION"; \
+    ls -l /out
+
 # Desktop app: typecheck (renderer and main), unit tests, production build and
 # the hardening check. The Electron binary is not needed to build or test.
 FROM node:24-bookworm-slim AS desktop
