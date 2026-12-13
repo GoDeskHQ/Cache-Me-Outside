@@ -21,7 +21,7 @@ code() { curl -s -o "$TMP/body" -w '%{http_code}' "$BASE$1"; }
 
 [ "$(code /api/health)" = 200 ] || fail "/api/health status"
 [ "$(cat "$TMP/body")" = '{"status":"ok"}' ] || fail "/api/health body: $(cat "$TMP/body")"
-for p in / /login /register /pricing /contact /privacy /terms /security /app /admin; do
+for p in / /login /register /pricing /contact /privacy /terms /security /app /app/memory /admin /admin/audit; do
   [ "$(code "$p")" = 200 ] || fail "$p status"
   grep -q 'id="root"' "$TMP/body" || fail "$p is not the app shell"
   if grep -q '/src/main' "$TMP/body"; then fail "$p serves an unbuilt shell"; fi
@@ -43,4 +43,10 @@ grep -q '"error"' "$TMP/body" || fail "unknown API path must be JSON"
 [ "$(code /api/legal/terms)" = 200 ] || fail "terms API"
 grep -q 'SMS messaging terms' "$TMP/body" || fail "terms lack the SMS section"
 curl -sI "$BASE/" | grep -qi "content-security-policy: default-src 'self'" || fail "web CSP missing"
-echo "web smoke ok: pages, assets, brand files, 404s and API checked"
+[ "$(code /api/session)" = 200 ] || fail "/api/session must answer 200 when signed out"
+grep -q '"authenticated":false' "$TMP/body" || fail "/api/session body: $(cat "$TMP/body")"
+[ "$(code /api/account)" = 401 ] || fail "/api/account must stay 401 when signed out"
+if [ -n "${EXPOSURE_CHECK:-}" ]; then
+  python3 "$EXPOSURE_CHECK" "$BASE" --out "$TMP/exposure.json" || { cat "$TMP/exposure.json" 2>/dev/null; fail "exposure check"; }
+fi
+echo "web smoke ok: pages, assets, brand files, 404s, session, API and exposure gate checked"

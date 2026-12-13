@@ -91,6 +91,16 @@ func (d *DB) DeleteCoupon(ctx context.Context, code string) error {
 
 var ErrCouponExhausted = errors.New("coupon is disabled or used up")
 
+// ErrPlanActive: the user already has an active subscription to this plan.
+var ErrPlanActive = errors.New("plan already active")
+
+// HasActivePlan reports whether the user already has this plan active.
+func (d *DB) HasActivePlan(ctx context.Context, userID, plan string) (bool, error) {
+	var n int
+	err := d.row(ctx, "SELECT COUNT(*) FROM subscriptions WHERE user_id = ? AND plan = ? AND status = 'active'", userID, plan).Scan(&n)
+	return n > 0, err
+}
+
 // RedeemCoupon atomically takes one use; it fails once max_uses is reached.
 func redeem(ctx context.Context, x *Tx, code string) error {
 	r, err := x.exec(ctx, "UPDATE coupons SET uses = uses + 1, updated_at = ? WHERE code_key = ? AND enabled = 1 AND (max_uses IS NULL OR uses < max_uses)", x.d.unix(), lowerKey(code))
@@ -126,6 +136,15 @@ func (d *DB) CreateSubscription(ctx context.Context, s *Subscription) error {
 		s.ActivatedAt = &s.CreatedAt
 	}
 	return d.Tx(ctx, func(x *Tx) error {
+		if s.Status == "active" {
+			var n int
+			if err := x.row(ctx, "SELECT COUNT(*) FROM subscriptions WHERE user_id = ? AND plan = ? AND status = 'active'", s.UserID, s.Plan).Scan(&n); err != nil {
+				return err
+			}
+			if n > 0 {
+				return ErrPlanActive
+			}
+		}
 		if s.Status == "active" && s.CouponCode != "" {
 			if err := redeem(ctx, x, s.CouponCode); err != nil {
 				return err
@@ -152,12 +171,20 @@ func (d *DB) ActivateSubscription(ctx context.Context, eventID, gateway, subID s
 			}
 			return err
 		}
-		var status, coupon string
-		err := x.row(ctx, "SELECT status, coupon_code FROM subscriptions WHERE id = ?", subID).Scan(&status, &coupon)
+		var status, coupon, userID, plan string
+		err := x.row(ctx, "SELECT status, coupon_code, user_id, plan FROM subscriptions WHERE id = ?", subID).Scan(&status, &coupon, &userID, &plan)
 		if errors.Is(err, sql.ErrNoRows) {
 			return ErrNotFound
 		}
 		if err != nil || status == "active" {
+			return err
+		}
+		var dup int
+		if err := x.row(ctx, "SELECT COUNT(*) FROM subscriptions WHERE user_id = ? AND plan = ? AND status = 'active'", userID, plan).Scan(&dup); err != nil {
+			return err
+		}
+		if dup > 0 { // paid twice for the same plan: keep one active, flag this one
+			_, err = x.exec(ctx, "UPDATE subscriptions SET status = 'duplicate' WHERE id = ?", subID)
 			return err
 		}
 		if coupon != "" {

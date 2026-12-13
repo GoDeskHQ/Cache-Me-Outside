@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 )
@@ -43,15 +44,19 @@ func TestMigrateIdempotentAndSeed(t *testing.T) {
 func TestCouponRedeemAtomic(t *testing.T) {
 	d := open(t)
 	ctx := context.Background()
-	u := &User{Email: "a@cache.example", PasswordHash: "x", Role: "user"}
-	if err := d.CreateUser(ctx, u); err != nil {
-		t.Fatal(err)
+	users := make([]*User, 25)
+	for i := range users {
+		users[i] = &User{Email: fmt.Sprintf("a%d@cache.example", i), PasswordHash: "x", Role: "user"}
+		if err := d.CreateUser(ctx, users[i]); err != nil {
+			t.Fatal(err)
+		}
 	}
 	var wg sync.WaitGroup
 	var mu sync.Mutex
 	ok := 0
 	for i := 0; i < 25; i++ {
 		wg.Add(1)
+		u := users[i]
 		go func() {
 			defer wg.Done()
 			s := &Subscription{UserID: u.ID, Plan: "pro", Status: "active", Gateway: "coupon", CouponCode: "GodMode", PercentOff: 100}
@@ -66,6 +71,15 @@ func TestCouponRedeemAtomic(t *testing.T) {
 	c, _ := d.Coupon(ctx, "GodMode")
 	if ok != 10 || c.Uses != 10 {
 		t.Fatalf("redeemed %d, uses %d", ok, c.Uses)
+	}
+	// The same user cannot activate the same plan twice.
+	again := &Subscription{UserID: users[0].ID, Plan: "starter", Status: "active", Gateway: "coupon"}
+	if err := d.CreateSubscription(ctx, again); err != nil {
+		t.Fatal(err)
+	}
+	dup := &Subscription{UserID: users[0].ID, Plan: "starter", Status: "active", Gateway: "coupon"}
+	if err := d.CreateSubscription(ctx, dup); !errors.Is(err, ErrPlanActive) {
+		t.Fatalf("duplicate active plan: %v", err)
 	}
 }
 

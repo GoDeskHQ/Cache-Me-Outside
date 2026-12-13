@@ -64,7 +64,7 @@ async function renderAt(path) {
 const home = await renderAt("/");
 if (!home.includes("The cache that stays") || !home.includes("Cache Me Outside")) fail("landing page did not render (blank shell?)");
 const nf = await renderAt("/definitely-missing");
-if (!nf.includes("Cache miss.")) fail("404 page did not render");
+if (!nf.includes("Page not found")) fail("404 page did not render");
 const login = await renderAt("/login");
 if (!login.includes("Sign in")) fail("login page did not render");
 console.log("built-shell ok: " + srcs[0] + " (" + statSync(join(dist, srcs[0])).size + " B), " + css[0] + " (" + statSync(join(dist, css[0])).size + " B); rendered /, /login and 404");

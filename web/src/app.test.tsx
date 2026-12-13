@@ -25,7 +25,7 @@ describe("routing", () => {
   });
   it.each([
     ["/", "The cache that stays"], ["/pricing", "Pay for memory"], ["/contact", "Tell us what you are caching"],
-    ["/security", "Reporting a vulnerability"], ["/login", "Sign in"], ["/verify", "Verify your email"], ["/nope", "Cache miss."],
+    ["/security", "Reporting a vulnerability"], ["/login", "Sign in"], ["/verify", "Verify your email"], ["/nope", "Page not found"],
   ])("renders %s", (path, text) => {
     const html = render(path);
     expect(html).toContain(text);
@@ -127,5 +127,27 @@ describe("agent memory", () => {
     expect(recallPath("proj", " postgres ", "decision")).toBe("/api/memory/banks/proj/memories?limit=50&q=postgres&kind=decision");
     expect(recallPath("proj", "", "")).toBe("/api/memory/banks/proj/memories?limit=50");
     expect(KINDS).toContain("status");
+  });
+});
+
+describe("Chrome v-mode pattern attributes", () => {
+  it("every pattern compiles with the v flag", async () => {
+    const fs = await import("node:fs");
+    const path = await import("node:path");
+    const files: string[] = [];
+    const walk = (d: string) => { for (const f of fs.readdirSync(d)) { const p = path.join(d, f); if (fs.statSync(p).isDirectory()) walk(p); else if (p.endsWith(".tsx") && !p.includes(".test.")) files.push(p); } };
+    walk(path.join(__dirname));
+    let n = 0;
+    for (const f of files) {
+      for (const m of fs.readFileSync(f, "utf8").matchAll(/pattern="([^"]*)"/g)) {
+        n++;
+        expect(() => new RegExp("^(?:" + m[1] + ")$", "v"), f + ": " + m[1]).not.toThrow();
+      }
+    }
+    expect(n).toBeGreaterThan(5);
+  });
+  it("404 does not repeat the illustration text", () => {
+    const html = render("/missing");
+    expect(html.match(/Cache miss\./g)).toBeNull();
   });
 });

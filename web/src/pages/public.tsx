@@ -142,7 +142,7 @@ export function NotFound() {
         <source srcSet="/brand/cmo-404-animated-dark.svg" media="(prefers-color-scheme: dark)" />
         <img src="/brand/cmo-404-animated-light.svg" width={600} height={380} alt="404: cache miss. This page is outside the cache." />
       </picture>
-      <h1>Cache miss.</h1>
+      <h1>Page not found</h1>
       <p className="muted">This page is outside the cache. It may have moved, or the link may be wrong.</p>
       <div className="row center"><Link to="/" className="btn btn--primary">Back home</Link><Link to="/app" className="btn">Open the console</Link></div>
     </section>

@@ -15,3 +15,13 @@ asyncio.run(main())
 - `prefix` keeps keys inside the tenant ACL (`~acme:*`). `c.raw` is the plain Glide client.
 - Tests run offline with a fake Glide module: `python3 -m unittest discover -s sdk/python/tests`.
 - Status: not yet tested against a live server. The Node and Go SDKs are follow-ups.
+
+## Control-plane client
+
+```python
+from cachemeoutside.api import Client
+c = Client("https://cache.example.com", token)
+c.remember("my-agent", "decision", "Postgres", key="db.engine")
+```
+
+Stdlib only. Recipe: `examples/agent_memory.py`.

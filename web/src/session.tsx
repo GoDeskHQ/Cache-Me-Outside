@@ -8,7 +8,11 @@ export function SessionProvider({ children, initial }: { children: ReactNode; in
   const [me, setMe] = useState<Me | null>(initial ?? null);
   const [loading, setLoading] = useState(initial === undefined);
   const refresh = async () => {
-    try { const m = await api<Me>("GET", "/api/account"); setCsrf(m.csrf_token); setMe(m); }
+    // /api/session answers 200 when signed out, so anonymous visits log no errors.
+    try {
+      const m = await api<Me & { authenticated: boolean }>("GET", "/api/session");
+      if (m.authenticated) { setCsrf(m.csrf_token); setMe(m); } else { setCsrf(""); setMe(null); }
+    }
     catch { setMe(null); }
     finally { setLoading(false); }
   };

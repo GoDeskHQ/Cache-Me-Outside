@@ -95,6 +95,7 @@ func (s *Server) createInstance(w http.ResponseWriter, r *http.Request) {
 	if err := s.Prov.Create(r.Context(), i); err != nil {
 		s.Log.Error("provision create", "err", err)
 	}
+	r.SetPathValue("id", i.ID) // the audit row targets the new instance
 	writeJSON(w, http.StatusCreated, view(i))
 }
 

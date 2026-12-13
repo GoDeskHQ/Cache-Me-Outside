@@ -79,6 +79,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/auth/logout", s.logout)
 
 	m.HandleFunc("GET /api/account", s.authed(s.me))
+	m.HandleFunc("GET /api/session", s.session)
 	m.HandleFunc("PATCH /api/account/profile", s.authed(s.audited("account.profile_update", s.profile)))
 	m.HandleFunc("GET /api/account/2fa", s.authed(s.get2FA))
 	m.HandleFunc("PUT /api/account/2fa", s.authed(s.audited("account.2fa_change", s.put2FA)))

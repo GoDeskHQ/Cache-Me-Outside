@@ -175,3 +175,11 @@ input[type="checkbox"] { width: 18px; height: 18px; accent-color: var(--accent);
 .tabs button { text-transform: none; }
 .snippet pre { margin: .5rem 0; padding: 1rem 1.1rem; border-radius: 10px; background: var(--well); box-shadow: var(--neu-in); overflow-x: auto; font: .84rem/1.6 var(--mono); }
 .pill--pending { color: var(--muted); }
+
+/* Cards in a two-column grid stretch to equal height; keep their rows at the top. */
+.form { align-content: start; }
+.toolbar > form.row { flex-wrap: nowrap; }
+.toolbar > form.row input { width: 16rem; }
+@media (min-width: 1100px) { .toolbar { flex-wrap: nowrap; align-items: center; } }
+/* Side-by-side cards size to their own content (no stretched blank space). */
+.cols { align-items: start; }

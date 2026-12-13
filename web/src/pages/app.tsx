@@ -38,7 +38,7 @@ export function Instances() {
         <h2>New instance</h2>
         {err && <Notice kind="error">{err}</Notice>}
         <div className="grid4">
-          <Field label="Name" hint="3–40 lowercase letters, digits or dashes."><input required pattern="[a-z][a-z0-9-]{1,38}[a-z0-9]" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
+          <Field label="Name" hint="3–40 lowercase letters, digits or dashes."><input required pattern="[a-z][a-z0-9\-]{1,38}[a-z0-9]" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></Field>
           <Field label="Memory (MB)"><input type="number" min={64} max={65536} step={64} value={f.memory_mb} onChange={(e) => setF({ ...f, memory_mb: Number(e.target.value) })} /></Field>
           <Field label="Eviction policy"><select value={f.eviction_policy} onChange={(e) => setF({ ...f, eviction_policy: e.target.value })}>{POLICIES.map((p) => <option key={p}>{p}</option>)}</select></Field>
           <label className="check check--box"><input type="checkbox" checked={f.encrypted} onChange={(e) => setF({ ...f, encrypted: e.target.checked })} /><span>Encrypt at rest</span></label>
@@ -104,7 +104,7 @@ export function InstanceDetail({ id }: { id: string }) {
             </li>))}
             {acl.data?.acl_users.length === 0 && <li className="empty">No ACL users yet.</li>}</ul>
           <form className="row" onSubmit={(e) => { e.preventDefault(); act(async () => { const r = await api<any>("POST", base + "/acl-users", aclForm.rules ? aclForm : { username: aclForm.username }); setSecret({ label: "Password for " + r.acl_user.username, value: r.password }); setAclForm({ username: "", rules: "" }); acl.reload(); }); }}>
-            <input aria-label="Username" placeholder="username" required pattern="[a-z][a-z0-9_-]{1,31}" value={aclForm.username} onChange={(e) => setAclForm({ ...aclForm, username: e.target.value })} />
+            <input aria-label="Username" placeholder="username" required pattern="[a-z][a-z0-9_\-]{1,31}" value={aclForm.username} onChange={(e) => setAclForm({ ...aclForm, username: e.target.value })} />
             <input aria-label="Rules" placeholder="~* &* +@all -@dangerous" value={aclForm.rules} onChange={(e) => setAclForm({ ...aclForm, rules: e.target.value })} />
             <button className="btn">Add user</button>
           </form>

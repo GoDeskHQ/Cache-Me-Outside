@@ -44,6 +44,13 @@ func (s *Server) prepare(w http.ResponseWriter, r *http.Request, p purchase) (pc
 		writeErr(w, http.StatusBadRequest, "unknown plan")
 		return 0, true
 	}
+	if active, err := s.DB.HasActivePlan(r.Context(), userFrom(r).ID, p.Plan); err != nil {
+		s.storeErr(w, err)
+		return 0, true
+	} else if active {
+		writeErr(w, http.StatusConflict, "you already have an active "+p.Plan+" subscription")
+		return 0, true
+	}
 	code := strings.TrimSpace(p.Coupon)
 	if code == "" {
 		return 0, false
@@ -56,6 +63,10 @@ func (s *Server) prepare(w http.ResponseWriter, r *http.Request, p purchase) (pc
 	if c.PercentOff >= 100 {
 		sub := &store.Subscription{UserID: userFrom(r).ID, Plan: p.Plan, Status: "active", Gateway: "coupon", CouponCode: c.Code, PercentOff: 100}
 		if err := s.DB.CreateSubscription(r.Context(), sub); err != nil {
+			if errors.Is(err, store.ErrPlanActive) {
+				writeErr(w, http.StatusConflict, "you already have an active "+p.Plan+" subscription")
+				return 0, true
+			}
 			s.storeErr(w, err)
 			return 0, true
 		}

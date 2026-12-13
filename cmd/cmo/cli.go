@@ -49,6 +49,9 @@ Agent memory:
   cmo memory recall BANK [QUERY] [--kind K] [--as-of UNIX] | brief BANK
   cmo memory forget|export|import|checkpoint|restore BANK [ARG]
 
+Live import from Redis or Valkey:
+  cmo migrate --from redis://SOURCE --to rediss://TARGET [--dry-run] [--pattern P]
+
 Client compatibility:
   cmo compat check --addr HOST:PORT [--tls] [--user USER] [--password-stdin]
 
@@ -97,6 +100,8 @@ func run(args []string, e env) int {
 		err = cmdInstances(ctx, args[1:], e)
 	case "compat":
 		err = cmdCompat(ctx, args[1:], e)
+	case "migrate":
+		err = cmdMigrate(ctx, args[1:], e)
 	case "memory", "mem":
 		err = cmdMemory(ctx, args[1:], e)
 	case "host":

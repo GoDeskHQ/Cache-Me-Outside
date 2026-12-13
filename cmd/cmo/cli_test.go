@@ -148,3 +148,12 @@ func TestHostInitAndUninstallGuard(t *testing.T) {
 		t.Fatal("uninstall without --yes")
 	}
 }
+
+func TestMigrateUsage(t *testing.T) {
+	if code, _, errs := runCLI(t, "", "migrate"); code == 0 || !strings.Contains(errs, "usage: cmo migrate") {
+		t.Fatal(errs)
+	}
+	if code, _, errs := runCLI(t, "", "migrate", "--from", "http://nope", "--dry-run"); code == 0 || !strings.Contains(errs, "--from") {
+		t.Fatal(errs)
+	}
+}

@@ -31,7 +31,7 @@ export function Memory() {
           {banks.data?.banks.length === 0 && <span className="fine">No banks yet.</span>}
         </nav>
         <form className="row" onSubmit={async (e: FormEvent) => { e.preventDefault(); setErr(""); try { await api("POST", "/api/memory/banks", { name }); setSel(name); setName(""); banks.reload(); } catch (x) { setErr(errText(x)); } }}>
-          <input aria-label="New bank name" placeholder="new-bank" required pattern="[a-z][a-z0-9-]{1,38}[a-z0-9]" value={name} onChange={(e) => setName(e.target.value)} />
+          <input aria-label="New bank name" placeholder="new-bank" required pattern="[a-z][a-z0-9\-]{1,38}[a-z0-9]" value={name} onChange={(e) => setName(e.target.value)} />
           <button className="btn">Create bank</button>
         </form>
       </div>
@@ -72,7 +72,7 @@ function BankView({ bank }: { bank: string }) {
         }}>
           <h2>Remember</h2>
           <Field label="Kind"><select value={form.kind} onChange={(e) => setForm({ ...form, kind: e.target.value })}>{KINDS.map((k) => <option key={k}>{k}</option>)}</select></Field>
-          <Field label="Key" hint="Optional. A new memory with the same key supersedes the old one."><input value={form.key} pattern="[A-Za-z0-9][A-Za-z0-9_.:/\-]{0,127}" onChange={(e) => setForm({ ...form, key: e.target.value })} placeholder="db.engine" /></Field>
+          <Field label="Key" hint="Optional. A new memory with the same key supersedes the old one."><input value={form.key} pattern="[A-Za-z0-9][A-Za-z0-9_.:\/\-]{0,127}" onChange={(e) => setForm({ ...form, key: e.target.value })} placeholder="db.engine" /></Field>
           <Field label="Content"><textarea required maxLength={16384} rows={4} value={form.content} onChange={(e) => setForm({ ...form, content: e.target.value })} /></Field>
           <button className="btn btn--primary">Remember</button>
         </form>

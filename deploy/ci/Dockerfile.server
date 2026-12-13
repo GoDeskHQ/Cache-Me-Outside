@@ -8,7 +8,7 @@
 FROM debian:bookworm AS base
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        build-essential ca-certificates curl git libssl-dev pkg-config procps tcl tcl8.6 tclx8.4 \
+        build-essential ca-certificates curl git libssl-dev pkg-config procps python3 tcl tcl8.6 tclx8.4 \
     && rm -rf /var/lib/apt/lists/*
 ARG GO_VERSION=1.27.3
 RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" | tar -C /usr/local -xz
@@ -21,8 +21,12 @@ RUN make -j"$(nproc)" SERVER_CFLAGS='-Werror' \
     && ./src/valkey-server --version
 
 # Terraform provider and Go SDK tests run against a real server.
+# The server is daemonized, so wait until it answers before the tests connect.
 FROM build AS provider
+ENV GOTOOLCHAIN=local
 RUN ./src/valkey-server --port 6390 --daemonize yes --save '' --appendonly no --dir /tmp \
+    && for i in $(seq 1 50); do ./src/valkey-cli -p 6390 ping 2>/dev/null | grep -qx PONG && break; sleep 0.2; done \
+    && ./src/valkey-cli -p 6390 ping | grep -qx PONG \
     && cd terraform/provider \
     && test -z "$(gofmt -l .)" \
     && go vet ./... \
@@ -59,6 +63,9 @@ COPY internal/cmo ./internal/cmo
 COPY internal/agent ./internal/agent
 COPY internal/resp ./internal/resp
 COPY internal/compat ./internal/compat
+COPY internal/migrate ./internal/migrate
+# The SPA route test reads the React router to check every route loads directly.
+COPY web/src/router.tsx web/src/App.tsx ./web/src/
 RUN test -z "$(gofmt -l cmd internal)" \
     && go vet ./... \
     && go test -race -count=1 ./... \
@@ -88,6 +95,7 @@ COPY internal/cmo ./internal/cmo
 COPY internal/agent ./internal/agent
 COPY internal/resp ./internal/resp
 COPY internal/compat ./internal/compat
+COPY internal/migrate ./internal/migrate
 ARG VERSION=dev
 RUN set -e; mkdir -p /out; \
     for t in linux/amd64 linux/arm64 darwin/amd64 darwin/arm64 windows/amd64; do \
@@ -123,5 +131,6 @@ COPY internal/compat ./internal/compat
 COPY internal/resp ./internal/resp
 COPY --from=web /src/web/dist /srv/web
 COPY deploy/ci/cmod-web-smoke.sh /usr/local/bin/cmod-web-smoke.sh
+COPY deploy/ci/exposure-check.py /usr/local/bin/exposure-check.py
 RUN CGO_ENABLED=0 go build -o /usr/local/bin/cmod ./cmd/cmod \
-    && sh /usr/local/bin/cmod-web-smoke.sh /usr/local/bin/cmod /srv/web
+    && EXPOSURE_CHECK=/usr/local/bin/exposure-check.py sh /usr/local/bin/cmod-web-smoke.sh /usr/local/bin/cmod /srv/web
