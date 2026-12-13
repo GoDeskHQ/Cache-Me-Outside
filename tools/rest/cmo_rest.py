@@ -18,7 +18,7 @@ Blocked over HTTP (need a long-lived connection): SUBSCRIBE family, MONITOR,
 BLPOP/BRPOP/BLMOVE/BZPOP*/XREAD BLOCK, and connection-state commands.
 
   CMO_UPSTREAM=127.0.0.1:6379 CMO_REST_LISTEN=127.0.0.1:8079 python3 cmo_rest.py
-Put TLS in front (Caddy/Traefik); this listens on plain HTTP for the local hop.
+Put TLS in front (a reverse proxy); this listens on plain HTTP for the local hop.
 """
 import base64
 import binascii

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Hourly usage metering for Cache Me Outside -> Hostrack-Billing.
+"""Hourly usage metering for Cache Me Outside -> the billing service.
 
 Two pricing modes, chosen globally ("mode") or per tenant:
   plan     flat monthly price per plan (default), charged per hour as
@@ -10,7 +10,7 @@ Two pricing modes, chosen globally ("mode") or per tenant:
 Run once an hour (cron/systemd timer). Each run charges the hours since the
 last charged hour (at most 24, to catch up after downtime without runaway
 bills), keeps fractional cents in a state file so nothing is lost to
-rounding, and posts whole cents to Hostrack-Billing admin API
+rounding, and posts whole cents to the billing service admin API
 hrplatform/spend_record. Re-running within the same hour charges nothing.
 
   CMO_BILLING_API_KEY=... python3 cmo_meter.py pricing.json state.json

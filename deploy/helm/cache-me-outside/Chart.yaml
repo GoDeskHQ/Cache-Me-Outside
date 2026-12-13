@@ -1,6 +1,6 @@
 apiVersion: v2
 name: cache-me-outside
-description: Cache-Me-Outside (Valkey) for Kubernetes
+description: Cache Me Outside for Kubernetes
 type: application
 version: 0.3.0
 appVersion: "255.255.255-cmo"

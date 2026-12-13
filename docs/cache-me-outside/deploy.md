@@ -36,7 +36,7 @@ Other containers on the Compose network `cache-me-outside` can use the DNS name 
 
 Data is the named volume `cache-me-outside-data`, mounted at `/data` (AOF and RDB).
 
-The Compose project, network, and container prefix are `CMO_PROJECT`, `CMO_NETWORK`, and `CMO_NAME_PREFIX`. All three default to `cache-me-outside`. Generated compose files for Sentinel and cluster live in `deploy/.generated/<project>/`, so a second project does not share that state. `CMO_SUBNET` (for example `203.0.113.0/24` in documentation) pins the network this project creates. Leave it unset unless Docker's default pools are used up. A pool such as `192.168.0.0/20` can overlap the LAN and cut containers off from it.
+The Compose project, network, and container prefix are `CMO_PROJECT`, `CMO_NETWORK`, and `CMO_NAME_PREFIX`. All three default to `cache-me-outside`. Generated compose files for Sentinel and cluster live in `deploy/.generated/<project>/`, so a second project does not share that state. `CMO_SUBNET` pins the network this project creates. It defaults to `10.242.64.0/24` for production and to a name-derived `10.242.N.0/24` for other projects, so Docker never picks a pool that can overlap the LAN. `deploy/ci/check-compose-networks.py` fails CI if any Compose file or generated topology leaves a network unpinned.
 
 ## Optional proxy network
 

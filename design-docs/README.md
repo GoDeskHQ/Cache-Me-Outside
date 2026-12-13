@@ -1,6 +1,6 @@
-# Valkey Design Documents
+# CMO Design Documents
 
-This folder collects designs for Valkey. These designs detail features and
+This folder collects designs for CMO. These designs detail features and
 changes that require more detail than just the text in a pull request or an
 issue.
 
@@ -41,7 +41,7 @@ potential inclusions:
   - State machines
   - Data structures
   - Algorithms
-  - Interaction with other Valkey components (replication, persistence, cluster,
+  - Interaction with other CMO components (replication, persistence, cluster,
     modules, etc.)
 - **Links to key issues/PRs**: Link to relevant issues/PRs for further reading.
 - **Links to relevant code**: Link to relevant code files for further reading.
@@ -52,7 +52,7 @@ Overdocumentation often leads to stale design documents. A design document is
 not the best place for the following:
 
 - **API Details**: API details belong in the
-  [public Valkey documentation](https://valkey.io/commands/)
+  public CMO documentation
 - **Low-level Implementation Details**: Document difficult or complex
   implementation details in code comments, not design documents.
 - **Edge Cases**: Prefer to link to test cases or code locations that cover edge

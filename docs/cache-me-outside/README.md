@@ -1,10 +1,10 @@
 # Cache-Me-Outside
 
-Cache-Me-Outside is GoDesk's fork of [Valkey](https://github.com/valkey-io/valkey) `unstable`. It is the cache we build and run on the home-lab server. The server, protocol, and command names are Valkey's, so existing Redis and Valkey clients work without a new wire protocol.
+Cache-Me-Outside (CMO) is GoDesk's Redis-protocol-compatible caching platform. It is the cache we build and run for GoDesk services. The server, protocol, and command names are unchanged, so existing clients keep working.
 
-`INFO server` includes `cmo_version`, the Valkey version plus `-cmo`. `valkey_version` stays numeric.
+`INFO server` includes `cmo_version`, the engine version plus `-cmo`. `valkey_version` stays numeric for client compatibility.
 
-Valkey and the Redis code it inherited stay under the BSD 3-Clause License. See [COPYING](../../COPYING) and [NOTICE](../../NOTICE).
+Portions of the code are derived from open-source software under the BSD 3-Clause License. See [COPYING](../../COPYING) and [NOTICE](../../NOTICE).
 
 ## Docs
 

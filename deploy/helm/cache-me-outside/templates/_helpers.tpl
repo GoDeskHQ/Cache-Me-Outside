@@ -39,63 +39,41 @@ app.kubernetes.io/component: {{ .component }}
 {{ include "cmo.fullname" . }}-data
 {{- end -}}
 
-{{- define "cmo.authEnv" -}}
-- name: CMO_ADMIN_USER
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.auth.existingSecret }}
-      key: {{ .Values.auth.adminUserKey }}
-- name: CMO_ADMIN_PASSWORD
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.auth.existingSecret }}
-      key: {{ .Values.auth.adminPasswordKey }}
-- name: CMO_APP_USER
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.auth.existingSecret }}
-      key: {{ .Values.auth.appUserKey }}
-- name: CMO_APP_PASSWORD
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.auth.existingSecret }}
-      key: {{ .Values.auth.appPasswordKey }}
-- name: CMO_REPL_USER
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.auth.existingSecret }}
-      key: {{ .Values.auth.replUserKey }}
-      optional: true
-- name: CMO_REPL_PASSWORD
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.auth.existingSecret }}
-      key: {{ .Values.auth.replPasswordKey }}
-      optional: true
-- name: CMO_SENTINEL_USER
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.auth.existingSecret }}
-      key: {{ .Values.auth.sentinelUserKey }}
-      optional: true
-- name: CMO_SENTINEL_PASSWORD
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.auth.existingSecret }}
-      key: {{ .Values.auth.sentinelPasswordKey }}
-      optional: true
-- name: CMO_CLUSTER_USER
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.auth.existingSecret }}
-      key: {{ .Values.auth.clusterUserKey }}
-      optional: true
-- name: CMO_CLUSTER_PASSWORD
-  valueFrom:
-    secretKeyRef:
-      name: {{ .Values.auth.existingSecret }}
-      key: {{ .Values.auth.clusterPasswordKey }}
-      optional: true
+{{- define "cmo.image" -}}
+{{- printf "%s:%s" .repository .tag -}}{{- if .digest }}{{ printf "@%s" .digest }}{{- end -}}
+{{- end -}}
+
+{{/*
+Credentials are mounted from the Secret as read-only files and handed to the
+container by path (CMO_*_FILE). No password is placed in the pod environment.
+Optional accounts whose key is absent from the Secret are skipped by the
+entrypoint.
+*/}}
+{{- define "cmo.authFileEnv" -}}
+{{- $m := dict "ADMIN_USER" .Values.auth.adminUserKey "ADMIN_PASSWORD" .Values.auth.adminPasswordKey "APP_USER" .Values.auth.appUserKey "APP_PASSWORD" .Values.auth.appPasswordKey "REPL_USER" .Values.auth.replUserKey "REPL_PASSWORD" .Values.auth.replPasswordKey "SENTINEL_USER" .Values.auth.sentinelUserKey "SENTINEL_PASSWORD" .Values.auth.sentinelPasswordKey "CLUSTER_USER" .Values.auth.clusterUserKey "CLUSTER_PASSWORD" .Values.auth.clusterPasswordKey }}
+{{- range $name, $key := $m }}
+- name: CMO_{{ $name }}_FILE
+  value: {{ printf "/etc/cmo-auth/%s" $key | quote }}
+{{- end }}
+{{- end -}}
+
+{{- define "cmo.authMount" -}}
+- name: auth
+  mountPath: /etc/cmo-auth
+  readOnly: true
+- name: tmp
+  mountPath: /tmp
+{{- end -}}
+
+{{- define "cmo.authVolumes" -}}
+- name: auth
+  secret:
+    secretName: {{ .Values.auth.existingSecret }}
+    defaultMode: 0440
+- name: tmp
+  emptyDir:
+    medium: Memory
+    sizeLimit: 32Mi
 {{- end -}}
 
 {{- define "cmo.podSecurity" -}}
@@ -109,7 +87,7 @@ seccompProfile:
 
 {{- define "cmo.containerSecurity" -}}
 allowPrivilegeEscalation: false
-readOnlyRootFilesystem: false
+readOnlyRootFilesystem: true
 capabilities:
   drop: ["ALL"]
 {{- end -}}
@@ -139,18 +117,30 @@ topologySpreadConstraints:
 {{- end }}
 {{- end -}}
 
+{{/*
+Three distinct probes. startup and liveness only check that the port accepts
+TCP connections, so a node that is loading a large dataset or whose
+credentials changed is never restarted for that. readiness runs an
+authenticated PING and takes the pod out of the Service while it is loading
+or unable to answer. The port name comes from .portName.
+*/}}
 {{- define "cmo.probes" -}}
+{{- $port := .portName | default "client" }}
+startupProbe:
+  tcpSocket:
+    port: {{ $port }}
+  periodSeconds: {{ .Values.probes.startup.periodSeconds }}
+  timeoutSeconds: {{ .Values.probes.startup.timeoutSeconds }}
+  failureThreshold: {{ .Values.probes.startup.failureThreshold }}
 readinessProbe:
   exec:
     command: ["/usr/local/bin/healthcheck.sh"]
-  initialDelaySeconds: {{ .Values.probes.readiness.initialDelaySeconds }}
   periodSeconds: {{ .Values.probes.readiness.periodSeconds }}
   timeoutSeconds: {{ .Values.probes.readiness.timeoutSeconds }}
   failureThreshold: {{ .Values.probes.readiness.failureThreshold }}
 livenessProbe:
-  exec:
-    command: ["/usr/local/bin/healthcheck.sh"]
-  initialDelaySeconds: {{ .Values.probes.liveness.initialDelaySeconds }}
+  tcpSocket:
+    port: {{ $port }}
   periodSeconds: {{ .Values.probes.liveness.periodSeconds }}
   timeoutSeconds: {{ .Values.probes.liveness.timeoutSeconds }}
   failureThreshold: {{ .Values.probes.liveness.failureThreshold }}
@@ -164,6 +154,6 @@ lifecycle:
       command:
         - /bin/sh
         - -c
-        - 'valkey-cli -h 127.0.0.1 -p "$CMO_PORT" --user "$CMO_ADMIN_USER" -a "$CMO_ADMIN_PASSWORD" --no-auth-warning SHUTDOWN {{ .shutdownMode }}'
+        - 'u="$(cat "$CMO_ADMIN_USER_FILE")"; p="$(cat "$CMO_ADMIN_PASSWORD_FILE")"; valkey-cli -h 127.0.0.1 -p "$CMO_PORT" --user "$u" -a "$p" --no-auth-warning SHUTDOWN {{ .shutdownMode }}'
 {{- end }}
 {{- end -}}

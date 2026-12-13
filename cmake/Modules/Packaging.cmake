@@ -2,7 +2,7 @@ set(CPACK_PACKAGE_NAME "valkey")
 
 valkey_parse_version(CPACK_PACKAGE_VERSION_MAJOR CPACK_PACKAGE_VERSION_MINOR CPACK_PACKAGE_VERSION_PATCH)
 
-set(CPACK_PACKAGE_CONTACT "maintainers@lists.valkey.io")
+set(CPACK_PACKAGE_CONTACT "security@godesk.io")
 set(CPACK_PACKAGE_DESCRIPTION_SUMMARY "Valkey is an open source (BSD) high-performance key/value datastore")
 set(CPACK_RESOURCE_FILE_LICENSE "${CMAKE_SOURCE_DIR}/COPYING")
 set(CPACK_RESOURCE_FILE_README "${CMAKE_SOURCE_DIR}/README.md")
@@ -17,7 +17,7 @@ if (DISTRO_NAME MATCHES ubuntu
     message(STATUS "Adding target package for ${DISTRO_NAME}")
     set(CPACK_PACKAGING_INSTALL_PREFIX "/opt/valkey")
     # Debian related parameters
-    set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Valkey contributors")
+    set(CPACK_DEBIAN_PACKAGE_MAINTAINER "Cache Me Outside maintainers")
     set(CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
     set(CPACK_DEBIAN_FILE_NAME DEB-DEFAULT)
     set(CPACK_GENERATOR "DEB")

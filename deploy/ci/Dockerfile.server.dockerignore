@@ -1,0 +1,13 @@
+.git
+**/*.o
+**/*.a
+**/*.so
+**/*.d
+**/*.lo
+**/*.la
+**/.env
+*.log
+dump.rdb
+nodes.conf
+deploy/.generated
+deploy/results

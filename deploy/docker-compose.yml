@@ -52,3 +52,11 @@ volumes:
 networks:
   cmo:
     name: ${CMO_NETWORK:-cache-me-outside}
+    # Pinned on purpose: an unpinned network can be handed a 192.168.x.0/20 pool
+    # that overlaps the LAN. deploy/lib.sh derives a per-project default; the
+    # fallback below is for a direct docker compose run. Never use a LAN or Docker
+    # default-pool range (see CMO_RESERVED_SUBNETS).
+    ipam:
+      driver: default
+      config:
+        - subnet: ${CMO_SUBNET:-10.242.64.0/24}

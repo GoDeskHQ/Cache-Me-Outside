@@ -1,4 +1,4 @@
-# Cache-Me-Outside with the BSD-licensed Valkey project modules (plan items 4, 5, 69, 70).
+# Cache-Me-Outside with the BSD-licensed engine modules (plan items 4, 5, 69, 70).
 # Build:  docker build -f Dockerfile.modules --build-arg BASE=cache-me-outside:local -t cache-me-outside:modules .
 # Run with CMO_MODULES="json bloom search".
 # Tags were the latest releases on 2026-11-01; bump them deliberately.

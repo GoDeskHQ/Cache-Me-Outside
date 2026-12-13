@@ -5350,7 +5350,7 @@ int finishShutdown(void) {
 
     moduleUnloadAllModules();
 
-    serverLog(LL_WARNING, "%s is now ready to exit, bye bye...", server.sentinel_mode ? "Sentinel" : "Valkey");
+    serverLog(LL_WARNING, "%s is now ready to exit, bye bye...", server.sentinel_mode ? "Sentinel" : "Cache Me Outside");
     return C_OK;
 
 error:
@@ -8194,8 +8194,8 @@ __attribute__((weak)) int main(int argc, char **argv) {
         server.pid = getpid();
     }
 
-    serverLog(LL_NOTICE, "oO0OoO0OoO0Oo Valkey is starting oO0OoO0OoO0Oo");
-    serverLog(LL_NOTICE, "Valkey version=%s, bits=%d, commit=%s, modified=%d, pid=%d, just started", VALKEY_VERSION,
+    serverLog(LL_NOTICE, "oO0OoO0OoO0Oo Cache Me Outside is starting oO0OoO0OoO0Oo");
+    serverLog(LL_NOTICE, "Cache Me Outside version=%s, bits=%d, commit=%s, modified=%d, pid=%d, just started", VALKEY_VERSION,
               (sizeof(long) == 8) ? 64 : 32, serverGitSHA1(), strtol(serverGitDirty(), NULL, 10) > 0, (int)getpid());
     serverLog(LL_NOTICE, "Cache-Me-Outside build=%s", CMO_VERSION);
 

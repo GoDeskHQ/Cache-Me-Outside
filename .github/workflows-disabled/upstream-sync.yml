@@ -1,4 +1,4 @@
-name: Sync upstream Valkey
+name: Sync upstream engine
 
 on:
   schedule:
@@ -29,4 +29,4 @@ jobs:
       - name: Merge upstream unstable and open a pull request
         env:
           GH_TOKEN: ${{ github.token }}
-        run: .github/scripts/sync-upstream.sh
+        run: .github/workflows-disabled/sync-upstream.sh

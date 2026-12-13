@@ -1,12 +1,12 @@
 # Roadmap
 
-These are proposals. None of them are implemented in the foundation branch. They are the next changes that look worth doing on top of Valkey for this home-lab cache, in an order that keeps each one reviewable on its own.
+These are proposals. None of them are implemented in the foundation branch. They are the next changes that look worth doing on top of CMO for this home-lab cache, in an order that keeps each one reviewable on its own.
 
 The full competitor-derived plan (77 features, phased) is in [rea-feature-plan.md](rea-feature-plan.md).
 
 ## Proposals
 
-1. **TLS on the listener.** Terminate TLS in `valkey-server` (`BUILD_TLS=yes` is already a Valkey build flag) with a certificate and key mounted from a Docker secret or an untracked file. Clients would verify the certificate. The current deployment is plaintext on a private address.
+1. **TLS on the listener.** Terminate TLS in `valkey-server` (`BUILD_TLS=yes` is already a CMO build flag) with a certificate and key mounted from a Docker secret or an untracked file. Clients would verify the certificate. The current deployment is plaintext on a private address.
 
 2. **Off-volume backups.** A scheduled job, separate from the cache process, that copies `dump.rdb` and the AOF manifest from `cache-me-outside-data` to another disk. Restores would be a documented `valkey-check-rdb` / `valkey-check-aof` pass before the files are put back.
 
@@ -20,7 +20,7 @@ The full competitor-derived plan (77 features, phased) is in [rea-feature-plan.m
 
 7. **A replica profile.** Shipped as `./up.sh sentinel` (primary, N replicas, Sentinel), `./up.sh cluster`, a Helm chart, and a `.deb` with systemd, cloud-init, and an Ansible role. `cmo-form-cluster` builds the first VM cluster. `cmo-join-cluster` adds a later VM when `CMO_CLUSTER_SEED` is set. What is still open is a reachability check of every announce address before bootstrap. Do not commit an inventory of real machines. Not Kubernetes autoscaling.
 
-8. **Changelog next to sync pull requests.** When the weekly upstream sync opens, add a short note of Valkey fixes we care about (persistence, ACL, protocol) so the review is not only a raw merge.
+8. **Changelog next to sync pull requests.** When the weekly upstream sync opens, add a short note of CMO fixes we care about (persistence, ACL, protocol) so the review is not only a raw merge.
 
 9. **Backup the per-node volumes.** Sentinel and cluster each have their own volume. A proposal is one restic (or equivalent) job per volume, restoring through `valkey-check-aof` before the node is allowed to rejoin. Do not snapshot a live AOF rewrite in place without `BGREWRITEAOF` finishing first.
 

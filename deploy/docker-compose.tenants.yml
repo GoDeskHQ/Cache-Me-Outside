@@ -76,6 +76,9 @@ services:
     volumes:
       - cmo-tenants:/var/lib/cmo
     restart: "no"
+    # No network: this one-shot only chowns a volume, and without this line
+    # Compose would create an unpinned "default" network for it.
+    network_mode: none
 
 volumes:
   cmo-tenants:

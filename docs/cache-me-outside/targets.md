@@ -1,6 +1,6 @@
 # Deployment targets
 
-Cache-Me-Outside is the same Valkey build in each target. Clients keep using the Valkey and Redis protocols. Passwords are never in the image, the chart, or the package.
+Cache-Me-Outside is the same CMO build in each target. Clients keep using the CMO and Redis protocols. Passwords are never in the image, the chart, or the package.
 
 | Target | How you start it | Topologies | What CI checks |
 | --- | --- | --- | --- |

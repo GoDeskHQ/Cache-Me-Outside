@@ -9,8 +9,11 @@ data:
   init.sh: |
     #!/bin/sh
     set -eu
-    mgr_user="${CMO_CLUSTER_USER:-$CMO_ADMIN_USER}"
-    mgr_pass="${CMO_CLUSTER_PASSWORD:-$CMO_ADMIN_PASSWORD}"
+    rd() { if [ -n "${1:-}" ] && [ -r "$1" ]; then cat "$1"; fi; }
+    cluster_user="$(rd "${CMO_CLUSTER_USER_FILE:-}")"
+    cluster_pass="$(rd "${CMO_CLUSTER_PASSWORD_FILE:-}")"
+    mgr_user="${cluster_user:-$(rd "$CMO_ADMIN_USER_FILE")}"
+    mgr_pass="${cluster_pass:-$(rd "$CMO_ADMIN_PASSWORD_FILE")}"
     n="${CMO_CLUSTER_SIZE}"
     reps="${CMO_CLUSTER_REPLICAS}"
     i=0
@@ -60,8 +63,11 @@ data:
   scale.sh: |
     #!/bin/sh
     set -eu
-    mgr_user="${CMO_CLUSTER_USER:-$CMO_ADMIN_USER}"
-    mgr_pass="${CMO_CLUSTER_PASSWORD:-$CMO_ADMIN_PASSWORD}"
+    rd() { if [ -n "${1:-}" ] && [ -r "$1" ]; then cat "$1"; fi; }
+    cluster_user="$(rd "${CMO_CLUSTER_USER_FILE:-}")"
+    cluster_pass="$(rd "${CMO_CLUSTER_PASSWORD_FILE:-}")"
+    mgr_user="${cluster_user:-$(rd "$CMO_ADMIN_USER_FILE")}"
+    mgr_pass="${cluster_pass:-$(rd "$CMO_ADMIN_PASSWORD_FILE")}"
     new="${CMO_NODE_PREFIX}-${CMO_SCALE_ORDINAL}.${CMO_HEADLESS_SERVICE}"
     existing="${CMO_NODE_PREFIX}-0.${CMO_HEADLESS_SERVICE}"
     tries=0

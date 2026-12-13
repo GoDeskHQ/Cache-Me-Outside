@@ -30,7 +30,7 @@ spec:
       {{- include "cmo.spread" (merge (dict "component" "data") .) | nindent 6 }}
       containers:
         - name: valkey
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: {{ include "cmo.image" .Values.image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
             {{- include "cmo.containerSecurity" . | nindent 12 }}
@@ -48,7 +48,7 @@ spec:
               hostIP: {{ $address | quote }}
               {{- end }}
           env:
-            {{- include "cmo.authEnv" . | nindent 12 }}
+            {{- include "cmo.authFileEnv" . | nindent 12 }}
             - name: CMO_POD_NAME
               valueFrom:
                 fieldRef:
@@ -101,16 +101,17 @@ spec:
               value: "$(CMO_POD_NAME).$(CMO_HEADLESS_SERVICE)"
             {{- end }}
             {{- end }}
-          {{- include "cmo.probes" . | nindent 10 }}
+          {{- include "cmo.probes" (merge (dict "portName" "client") .) | nindent 10 }}
           {{- include "cmo.preStop" (merge (dict "shutdownMode" "SAVE") .) | nindent 10 }}
           resources:
             {{- toYaml .Values.resources | nindent 12 }}
           volumeMounts:
             - name: data
               mountPath: /data
+            {{- include "cmo.authMount" . | nindent 12 }}
         {{- if .Values.metrics.exporter.enabled }}
         - name: metrics
-          image: "{{ .Values.metrics.exporter.image.repository }}:{{ .Values.metrics.exporter.image.tag }}"
+          image: {{ include "cmo.image" .Values.metrics.exporter.image | quote }}
           imagePullPolicy: {{ .Values.metrics.exporter.image.pullPolicy }}
           securityContext:
             {{- include "cmo.containerSecurity" . | nindent 12 }}
@@ -133,6 +134,8 @@ spec:
           resources:
             {{- toYaml .Values.metrics.exporter.resources | nindent 12 }}
         {{- end }}
+      volumes:
+        {{- include "cmo.authVolumes" . | nindent 8 }}
   volumeClaimTemplates:
     - metadata:
         name: data

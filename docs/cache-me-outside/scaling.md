@@ -16,11 +16,11 @@ These are plain settings in `deploy/.env`. Defaults are sized for a small home-l
 
 | Setting | Default | Guidance |
 | --- | --- | --- |
-| `CMO_MAXMEMORY` | `256mb` | The cache budget. Valkey `mb` is 1024×1024 |
+| `CMO_MAXMEMORY` | `256mb` | The cache budget. CMO `mb` is 1024×1024 |
 | `CMO_MAXMEMORY_POLICY` | `allkeys-lru` | Right for a cache. Use `noeviction` only if a full cache must return errors instead of dropping keys |
 | `CMO_CONTAINER_MEMORY` | `512m` | Docker's `m` is also 1024-based. Keep this at least **twice** `CMO_MAXMEMORY` so `BGREWRITEAOF` / `BGSAVE` can fork |
 | `CMO_CPUS` | `1.0` | Container CPU cap. One core is enough until `valkey-benchmark` shows the process pegged |
-| `CMO_IO_THREADS` | `1` | Main thread only. On this Valkey build, a value above 1 threads both reads and writes. Do not set it higher than `CMO_CPUS`. Valkey's own guidance is to leave a spare core and to bother only when a core is already busy |
+| `CMO_IO_THREADS` | `1` | Main thread only. On this CMO build, a value above 1 threads both reads and writes. Do not set it higher than `CMO_CPUS`. CMO's own guidance is to leave a spare core and to bother only when a core is already busy |
 
 Changing `CMO_CONTAINER_MEMORY`, `CMO_CPUS`, or `CMO_IO_THREADS` applies on the next `./up.sh` (the container is recreated). `maxmemory` can be raised on a live process:
 
@@ -48,7 +48,7 @@ CMO_SENTINELS=3         # quorum is 2 unless CMO_SENTINEL_QUORUM is set
 
 `deploy/render-topology.sh` writes `deploy/.generated/<project>/compose.yml`. With the default prefix the primary is `cache-me-outside-primary`, replicas are `cache-me-outside-replica-N`, and sentinels are `cache-me-outside-sentinel-N`. Each data node has its own volume. Each Sentinel also has a volume at `/data`. The first start writes its config there. A later start keeps the replicas it has already learned, refreshes the monitored primary address, and rewrites the auth lines from the current environment so a password change does not leave the old secret in effect. Replicas announce the container IP. Sentinel monitors that IP with `resolve-hostnames no`, so a dead container's name cannot stall failover in DNS. Set `CMO_SENTINEL_ANNOUNCE_HOSTNAMES=yes` to announce hostnames instead. That mode still caps the resolver at one second and one attempt, because a longer lookup puts Sentinel into TILT. Host ports start at `CMO_HOST_PORT` (6379) for the primary and step by one for each replica. Sentinel host ports start at `CMO_SENTINEL_PORT` (26379). All of them are published on `CMO_BIND_ADDRESS`, which defaults to `127.0.0.1`. `./up.sh` rejects `0.0.0.0`, `::`, and `*`. A different address per node is `CMO_BIND_ADDRESS_SENTINEL_1` (and the same for `2`, `3`, …) plus the bind stored for each data node when the topology is rendered.
 
-Inside the Docker network the primary name is `cache-me-outside-primary`. At start, Sentinel resolves that name once and monitors the IP. `CMO_SENTINEL_DOWN_AFTER_MS` defaults to `5000` and `CMO_SENTINEL_FAILOVER_TIMEOUT` defaults to `60000` (Valkey itself waits 30s and 180s). Sentinels authenticate as admin, or as `CMO_SENTINEL_USER` when that variable is set. The app user can ask Sentinel where the primary is and cannot run `SENTINEL FAILOVER`.
+Inside the Docker network the primary name is `cache-me-outside-primary`. At start, Sentinel resolves that name once and monitors the IP. `CMO_SENTINEL_DOWN_AFTER_MS` defaults to `5000` and `CMO_SENTINEL_FAILOVER_TIMEOUT` defaults to `60000` (CMO itself waits 30s and 180s). Sentinels authenticate as admin, or as `CMO_SENTINEL_USER` when that variable is set. The app user can ask Sentinel where the primary is and cannot run `SENTINEL FAILOVER`.
 
 `CMO_SENTINEL_CPUS` defaults to `1.0`. A limit of `0.25` or less can pause the Sentinel process long enough that it enters TILT. TILT adds about 30 seconds before failover proceeds. The Helm chart uses the same one-CPU limit.
 
@@ -135,7 +135,7 @@ Rough planning numbers, per data node:
 
 - Cache payload: `CMO_MAXMEMORY`
 - Fork headroom: about another `CMO_MAXMEMORY` while a rewrite runs (copy-on-write, worse if the workload mutates during the rewrite)
-- Client buffers and the replication backlog: start from Valkey's `repl-backlog-size` (1mb) and add what `INFO memory` shows for clients under load
+- Client buffers and the replication backlog: start from CMO's `repl-backlog-size` (1mb) and add what `INFO memory` shows for clients under load
 - Fragmentation: often 10–20% on top of the used bytes
 
 So a node with `CMO_MAXMEMORY=256mb` wants a container limit around `512m`, which is the default. If `deploy/bench.sh` shows evictions while CPU is idle, raise memory (scale up). If one node's CPU stays saturated with `CMO_IO_THREADS` already near `CMO_CPUS`, add a shard (scale out) rather than pretending another replica will absorb writes. Replicas help reads and failover. They do not split writes.

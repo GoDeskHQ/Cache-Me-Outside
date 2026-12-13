@@ -3,7 +3,7 @@
 ## 1. Overview
 
 Atomic Slot Migration (ASM) provides a seamless, atomic method for migrating
-hash slots between nodes in a Valkey cluster. This mechanism replaces
+hash slots between nodes in a CMO cluster. This mechanism replaces
 `CLUSTER SETSLOT IMPORTING/MIGRATING` and `MIGRATE` for migrating slots between
 nodes.
 
@@ -146,12 +146,12 @@ completes.
 
 #### 3.4.1 Full Sync, Partial Sync, RDB
 
-To ensure that replicas resyncing during an import remain aware of it, Valkey
+To ensure that replicas resyncing during an import remain aware of it, CMO
 serializes each in-progress slot import into an RDB section defined by a new
 opcode. The encoding includes the job name and the slot ranges being imported.
 Whenever the system loads an RDB file containing a slot import section, whether
 from disk or during a primary sync, it adds a new migration to track the import.
-If the Valkey node becomes a primary after loading the RDB, it cancels the slot
+If the CMO node becomes a primary after loading the RDB, it cancels the slot
 migration.
 
 Failure to load the opcode results in consistency problems, so the opcode is
@@ -163,7 +163,7 @@ replication stream.
 
 #### 3.4.2 AOF
 
-Valkey propagates the `ESTABLISH` and `FINISH` commands to the AOF, ensuring
+CMO propagates the `ESTABLISH` and `FINISH` commands to the AOF, ensuring
 they replay properly on AOF load. Similar to RDB, if any pending `ESTABLISH`
 commands lack a subsequent `FINISH` upon becoming primary, the system fails them
 after loading.
@@ -171,14 +171,14 @@ after loading.
 ## 4. External References
 
 - **API & User Commands:**
-  - [CLUSTER MIGRATESLOTS](https://valkey.io/commands/cluster-migrateslots/)
-  - [CLUSTER GETSLOTMIGRATIONS](https://valkey.io/commands/cluster-getslotmigrations/)
-  - [CLUSTER CANCELSLOTMIGRATIONS](https://valkey.io/commands/cluster-cancelslotmigrations/)
-  - [CLUSTER SYNCSLOTS](https://valkey.io/commands/cluster-syncslots/)
+  - CLUSTER MIGRATESLOTS
+  - CLUSTER GETSLOTMIGRATIONS
+  - CLUSTER CANCELSLOTMIGRATIONS
+  - CLUSTER SYNCSLOTS
 - **Corner Cases:** Read the test cases in
   [cluster-migrateslots.tcl](../tests/unit/cluster/cluster-migrateslots.tcl)
 - **PR References:** For further reading, refer to the following Pull Requests:
-  - [PR #1949](https://github.com/valkey-io/valkey/pull/1949)
-  - [PR #2755](https://github.com/valkey-io/valkey/pull/2755)
-  - [PR #2593](https://github.com/valkey-io/valkey/pull/2593)
-  - [PR #2635](https://github.com/valkey-io/valkey/pull/2635)
+  - PR #1949
+  - PR #2755
+  - PR #2593
+  - PR #2635

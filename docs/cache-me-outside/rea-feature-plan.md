@@ -1,6 +1,6 @@
 # Feature plan from the REA competitor scan (2026-10-31)
 
-Source: GoDeskio/rea-scans `cache-me-outside/FINDINGS.md` (20 targets). Base engine: **Valkey** (confirmed).
+Source: internal scan notes (20 targets). Base engine: **Valkey** (confirmed).
 Every feature found is planned. Closed or license-incompatible sources (Dragonfly BSL, Aerospike AGPL, Redict LGPL, Redis 8 modules, all managed services) are rebuilt independently from public docs; no code is copied.
 The order below is build order, not inclusion. Nothing here is implemented yet.
 
@@ -167,7 +167,7 @@ Every item below is included. The phase sets the build order only. "Tool" means 
 | 126 | Lock-free snapshot reads at a timestamp | Spanner paper | Lib built on #121 versions | Include (paper) | P3 |
 | 127 | Directory placement / geo-partitioning by key prefix | Spanner paper | Placement planner | Include (paper) | P4 |
 
-## Dustin additions (2026-11-01)
+## Owner additions (2026-11-01)
 
 | # | Feature | How CMO gets it | Status | Phase |
 |---|---|---|---|---|

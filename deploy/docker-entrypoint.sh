@@ -68,6 +68,20 @@ if [ "$(id -u)" = "0" ]; then
     exec gosu valkey "$0" "$@"
 fi
 
+# Secret files. CMO_<NAME>_FILE=/path loads that file into CMO_<NAME>, so
+# Kubernetes and Docker secrets can be mounted instead of passed as plain
+# environment values. A missing file is skipped and the required-variable
+# checks below fail loudly.
+cmo_load_secret_files() {
+    for cmo_n in ADMIN_USER ADMIN_PASSWORD APP_USER APP_PASSWORD REPL_USER REPL_PASSWORD SENTINEL_USER SENTINEL_PASSWORD CLUSTER_USER CLUSTER_PASSWORD; do
+        eval "cmo_f=\"\${CMO_${cmo_n}_FILE:-}\""
+        [ -n "$cmo_f" ] && [ -r "$cmo_f" ] || continue
+        cmo_v="$(cat "$cmo_f")"
+        export "CMO_${cmo_n}=${cmo_v}"
+    done
+}
+cmo_load_secret_files
+
 : "${CMO_ADMIN_USER:=admin}"
 : "${CMO_ADMIN_PASSWORD:?Set CMO_ADMIN_PASSWORD in the environment or env file}"
 : "${CMO_APP_USER:=app}"

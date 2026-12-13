@@ -47,10 +47,25 @@ cmo_apply_names() {
                 ;;
         esac
     done
-    if [[ -n "${CMO_SUBNET:-}" ]]; then
-        cmo_refuse_subnet "$CMO_SUBNET"
+    if [[ -z "${CMO_SUBNET:-}" ]]; then
+        CMO_SUBNET="$(cmo_default_subnet)"
     fi
-    export CMO_PROJECT CMO_NETWORK CMO_NAME_PREFIX CMO_PRODUCTION_PROJECT
+    cmo_refuse_subnet "$CMO_SUBNET"
+    export CMO_PROJECT CMO_NETWORK CMO_NAME_PREFIX CMO_PRODUCTION_PROJECT CMO_SUBNET
+}
+
+# Every network this tooling creates is pinned to an explicit subnet. The
+# production project gets a fixed range. Other projects (cmo-test and friends)
+# get a stable range derived from the project name, so two projects can run
+# side by side without Docker rejecting an overlapping pool.
+cmo_default_subnet() {
+    local project="${CMO_PROJECT:-cache-me-outside}" sum
+    if [[ "$project" == "cache-me-outside" ]]; then
+        printf '%s\n' "10.242.64.0/24"
+        return 0
+    fi
+    sum="$(printf '%s' "$project" | cksum | cut -d' ' -f1)"
+    printf '10.242.%d.0/24\n' $((sum % 63 + 65))
 }
 
 cmo_standalone_name() {
@@ -120,26 +135,25 @@ cmo_refuse_subnet() {
         echo "Refusing CMO_SUBNET 0.0.0.0/0." >&2
         exit 1
     fi
-}
-
-cmo_subnet_file() {
-    echo "$(cmo_generated_dir)/subnet.yml"
-}
-
-cmo_write_subnet_file() {
-    [[ -n "${CMO_SUBNET:-}" ]] || return 0
-    local file
-    file="$(cmo_subnet_file)"
-    mkdir -p "$(dirname "$file")"
-    cat > "$file" <<EOF
-# Generated from CMO_SUBNET. Do not commit.
-networks:
-  cmo:
-    name: ${CMO_NETWORK}
-    ipam:
-      config:
-        - subnet: ${CMO_SUBNET}
-EOF
+    # Never overlap a reserved range. The default list is home and office LANs
+    # (192.168.0.0/16) and Docker's own default pools (172.16.0.0/12). Hosts
+    # that reserve more space set CMO_RESERVED_SUBNETS to a space-separated list.
+    local start size reserved r_start r_size r_prefix r1 r2 r3 r4
+    start=$(((o1 << 24) | (o2 << 16) | (o3 << 8) | o4))
+    size=$((1 << (32 - prefix)))
+    for reserved in ${CMO_RESERVED_SUBNETS:-192.168.0.0/16 172.16.0.0/12}; do
+        if [[ ! "$reserved" =~ ^([0-9]+)\.([0-9]+)\.([0-9]+)\.([0-9]+)/([0-9]+)$ ]]; then
+            echo "CMO_RESERVED_SUBNETS entry is not an IPv4 CIDR: ${reserved}" >&2
+            exit 1
+        fi
+        r1="${BASH_REMATCH[1]}"; r2="${BASH_REMATCH[2]}"; r3="${BASH_REMATCH[3]}"; r4="${BASH_REMATCH[4]}"; r_prefix="${BASH_REMATCH[5]}"
+        r_start=$(((r1 << 24) | (r2 << 16) | (r3 << 8) | r4))
+        r_size=$((1 << (32 - r_prefix)))
+        if ((start < r_start + r_size && start + size > r_start)); then
+            echo "CMO_SUBNET ${subnet} overlaps the reserved range ${reserved}. Pick another range." >&2
+            exit 1
+        fi
+    done
 }
 
 # Compose interpolation uses --env-file. The service env_file is separate and
@@ -163,10 +177,6 @@ cmo_dc() {
                 ;;
         esac
     done
-    if [[ -n "${CMO_SUBNET:-}" ]]; then
-        cmo_write_subnet_file
-        lead+=(-f "$(cmo_subnet_file)")
-    fi
     local -a args=(docker compose --project-directory "$dir" -p "$CMO_PROJECT")
     if [[ -f "$path" ]]; then
         args+=(--env-file "$path")

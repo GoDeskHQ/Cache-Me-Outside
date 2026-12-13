@@ -6,7 +6,7 @@ This is a home-lab cache on a LAN, not an Internet-facing service. The defaults 
 
 The built-in `default` user is reset at start: disabled, no password, no `nopass` flag, no commands. New connections are unauthenticated. `PING` without `AUTH` returns `NOAUTH`.
 
-`protected-mode yes` stays on. Valkey's protected mode blocks non-local clients when the default user has `nopass`. Resetting that user clears `nopass`, so clients on the Docker bridge can connect, and they still cannot run commands until they authenticate.
+`protected-mode yes` stays on. CMO's protected mode blocks non-local clients when the default user has `nopass`. Resetting that user clears `nopass`, so clients on the Docker bridge can connect, and they still cannot run commands until they authenticate.
 
 There is no password in git. `deploy/cache-me-outside.env.example` contains the text `replace-with`, and the entrypoint refuses to start if a password is missing, shorter than 16 characters, a placeholder, or shared by both users.
 
@@ -26,7 +26,7 @@ Replicas and cluster nodes authenticate replication as the admin user (`masterus
 
 Those passwords stay in the container environment and in a mode `0600` ACL file under the runtime directory, not in the image and not in git. A Sentinel whose runtime directory is its data volume also stores the auth lines Sentinel rewrites into `cmo-sentinel.conf` on that volume. Treat the Sentinel volume like the env file. Each start rewrites `auth-user`, `auth-pass`, `sentinel-user`, and `sentinel-pass` from the current environment and leaves the learned replica lines in place, so changing the password and restarting the container picks up the new secret without deleting the volume.
 
-`enable-debug-command` stays at its Valkey default, `no`, so `DEBUG` is refused for every user, including admin. The app ACL also removes `DEBUG`, which still applies if an operator later turns the command on.
+`enable-debug-command` stays at its CMO default, `no`, so `DEBUG` is refused for every user, including admin. The app ACL also removes `DEBUG`, which still applies if an operator later turns the command on.
 
 Give application containers the app user only. Keep the admin password for operators.
 

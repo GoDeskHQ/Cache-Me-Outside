@@ -21,7 +21,7 @@ The script authenticates to Cache-Me-Outside as the app user. The stock containe
 
 ## Upstream image tag
 
-`INFO server` `valkey_version` on this branch is `255.255.255` (Valkey's unstable version). Docker Hub does not publish `valkey/valkey:255.255.255`. The script tries, in order:
+`INFO server` `valkey_version` on this branch is `255.255.255` (CMO's unstable version). Docker Hub does not publish `valkey/valkey:255.255.255`. The script tries, in order:
 
 1. `valkey/valkey:<valkey_version>`
 2. `valkey/valkey:unstable` when the version is `255.*`

@@ -1,6 +1,5 @@
 ## Reporting a Vulnerability
 
-If you believe you've discovered a security vulnerability, please contact the Valkey team at security@lists.valkey.io.
-Please *DO NOT* create an issue.
-We follow a responsible disclosure procedure, so depending on the severity of the issue we may notify Valkey vendors about the issue before releasing it publicly.
-If you would like to be added to our list of vendors, please reach out to the Valkey team at maintainers@lists.valkey.io.
+If you believe you have found a security vulnerability in Cache Me Outside, email security@godesk.io. Please do not open a public issue.
+
+We follow responsible disclosure. Please include the version (`INFO server` field `cmo_version`), a description of the issue, and steps to reproduce. We acknowledge reports promptly and coordinate a fix and release before public disclosure.

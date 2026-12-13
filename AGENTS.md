@@ -4,7 +4,7 @@
 - These instructions apply to the entire repository unless a deeper `AGENTS.md` overrides them.
 
 ## Repo overview
-- This is the Valkey server codebase.
+- This is the Cache Me Outside (CMO) server codebase.
 - The main implementation lives under `src/`.
 - Unit tests live under `src/unit`
 - Integration tests live under `tests/`.
@@ -54,4 +54,4 @@
 - Treat vendored dependency code under `deps/` as special-case changes; modify it only when the task clearly requires it.
 
 ## Pull Requests
-Always push to the user's fork. Never push to the upstream valkey-io/valkey repository. Never push directly to unstable. If a user fork does not exist, ask the contributor to create one.
+Work on a branch and open a pull request against unstable. Never push directly to unstable and never force-push.

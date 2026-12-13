@@ -9,7 +9,7 @@ Roles (each includes the ones below it):
 
 SSO: `map_sso_groups` turns IdP group claims (OIDC `groups` or a SAML
 attribute) into a role, using a per-team mapping. Plugging a SAML/OIDC IdP into
-the console login itself is a follow-up, and needs Dustin to pick the IdP.
+the console login itself is a follow-up, and needs the owner to pick the IdP.
 """
 ROLES = ["viewer", "developer", "admin", "owner"]
 PERMS = {

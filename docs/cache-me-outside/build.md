@@ -2,7 +2,7 @@
 
 ## Local binary
 
-From the repository root, the same way as upstream Valkey:
+From the repository root, the same way as upstream CMO:
 
 ```bash
 make -j"$(nproc)"
@@ -30,7 +30,7 @@ FIPS mode is off unless you ask for it. `make BUILD_FIPS=yes` defines `CMO_BUILD
 
 ## Container image
 
-The Dockerfile compiles this tree. It does not download an upstream Valkey image for the runtime.
+The Dockerfile compiles this tree. It does not download an upstream CMO image for the runtime.
 
 ```bash
 docker build -t cache-me-outside:local .

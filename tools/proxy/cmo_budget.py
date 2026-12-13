@@ -6,7 +6,7 @@ for `ttl` seconds so billing is not called per command.
 
 CapSource is the interface the billing system fills in:
     status(tenant) -> {"spent_cents": int, "cap_cents": int | None}
-cap_cents None (or 0) means no cap. Hostrack-Billing is the intended source;
+cap_cents None (or 0) means no cap. the billing service is the intended source;
 see docs/cache-me-outside/spending-caps.md for the endpoint it must expose.
 Until then FileCapSource reads the same shape from a local JSON file.
 """

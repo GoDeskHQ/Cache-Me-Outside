@@ -25,13 +25,13 @@ spec:
         {{- include "cmo.podSecurity" . | nindent 8 }}
       containers:
         - name: init
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          image: {{ include "cmo.image" .Values.image | quote }}
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           securityContext:
             {{- include "cmo.containerSecurity" . | nindent 12 }}
           command: ["/bin/sh", "/scripts/init.sh"]
           env:
-            {{- include "cmo.authEnv" . | nindent 12 }}
+            {{- include "cmo.authFileEnv" . | nindent 12 }}
             - name: CMO_CLUSTER_SIZE
               value: {{ include "cmo.dataReplicas" . | quote }}
             - name: CMO_CLUSTER_REPLICAS
@@ -43,6 +43,8 @@ spec:
           volumeMounts:
             - name: scripts
               mountPath: /scripts
+              readOnly: true
+            {{- include "cmo.authMount" . | nindent 12 }}
           resources:
             requests:
               cpu: 50m
@@ -55,4 +57,5 @@ spec:
           configMap:
             name: {{ include "cmo.fullname" . }}-cluster-scripts
             defaultMode: 0555
+        {{- include "cmo.authVolumes" . | nindent 8 }}
 {{- end }}

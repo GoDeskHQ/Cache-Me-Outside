@@ -49,9 +49,9 @@ RUN chmod 755 /usr/local/bin/docker-entrypoint.sh /usr/local/bin/healthcheck.sh 
     && chmod 644 /etc/cache-me-outside/valkey.conf
 
 LABEL org.opencontainers.image.title="Cache-Me-Outside" \
-      org.opencontainers.image.description="GoDesk home-lab cache, a fork of Valkey" \
+      org.opencontainers.image.description="Cache Me Outside: Redis-protocol-compatible caching platform" \
       org.opencontainers.image.licenses="BSD-3-Clause" \
-      org.opencontainers.image.source="https://github.com/GoDeskio/Cache-Me-Outside"
+      org.opencontainers.image.source="https://github.com/GoDeskHQ/Cache-Me-Outside"
 
 EXPOSE 6379
 VOLUME ["/data"]

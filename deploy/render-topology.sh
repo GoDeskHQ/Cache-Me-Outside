@@ -279,6 +279,10 @@ YAML
     echo "networks:"
     echo "  cmo:"
     echo "    name: ${CMO_NETWORK}"
+    echo "    ipam:"
+    echo "      driver: default"
+    echo "      config:"
+    echo "        - subnet: ${CMO_SUBNET}"
     if [[ "${CMO_ATTACH_PROXY_NET:-0}" == "1" ]]; then
         echo "  proxy-net:"
         echo "    external: true"

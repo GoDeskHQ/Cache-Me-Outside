@@ -1,0 +1,43 @@
+# CI image for the server build and test jobs. It carries the toolchain, so the
+# runner needs nothing but Docker. Build from the repository root:
+#   docker build -f deploy/ci/Dockerfile.server --target build .
+#   docker build -f deploy/ci/Dockerfile.server --target provider .
+#   docker build -f deploy/ci/Dockerfile.server --target tcl .
+FROM debian:bookworm AS base
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends \
+        build-essential ca-certificates curl git libssl-dev pkg-config procps tcl tcl8.6 tclx8.4 \
+    && rm -rf /var/lib/apt/lists/*
+ARG GO_VERSION=1.27.3
+RUN curl -fsSL "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" | tar -C /usr/local -xz
+ENV PATH=/usr/local/go/bin:${PATH}
+WORKDIR /src
+COPY . .
+
+FROM base AS build
+RUN make -j"$(nproc)" SERVER_CFLAGS='-Werror' \
+    && ./src/valkey-server --version
+
+# Terraform provider and Go SDK tests run against a real server.
+FROM build AS provider
+RUN ./src/valkey-server --port 6390 --daemonize yes --save '' --appendonly no --dir /tmp \
+    && cd terraform/provider \
+    && test -z "$(gofmt -l .)" \
+    && go vet ./... \
+    && CMO_TEST_ADDR=127.0.0.1:6390 go test ./... \
+    && cd ../../sdk/go \
+    && test -z "$(gofmt -l .)" \
+    && go vet ./... \
+    && go test ./...
+
+# A fast subset of the engine test suite plus the CMO marker tests.
+FROM build AS tcl
+RUN ./runtest --dump-logs \
+        --single unit/cmo-version \
+        --single unit/auth \
+        --single unit/acl \
+        --single unit/protocol \
+        --single unit/keyspace \
+        --single unit/info \
+        --single unit/shutdown \
+        --single unit/cluster/slot-ownership

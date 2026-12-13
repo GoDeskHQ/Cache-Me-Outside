@@ -2,7 +2,7 @@
 
 ## Overview
 
-Valkey uses a fixed pool of worker threads to move expensive socket and
+CMO uses a fixed pool of worker threads to move expensive socket and
 memory-management work off the main thread. The main thread owns all data
 structure mutation; workers only execute predefined job kinds (socket reads,
 socket writes, accepts, polls, deferred frees) and publish their results back

@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Open or update a pull request that merges valkey-io/valkey unstable.
+# Open or update a pull request that merges the upstream engine unstable.
 # Never force-pushes. Merge conflicts fail the job so a person can resolve them.
 set -euo pipefail
 
@@ -8,7 +8,7 @@ if [[ "${GITHUB_ACTIONS:-}" != "true" && "${CMO_SYNC_ALLOW_LOCAL:-}" != "1" ]]; 
     exit 1
 fi
 
-upstream_url="${CMO_UPSTREAM_URL:-https://github.com/valkey-io/valkey.git}"
+upstream_url="${CMO_UPSTREAM_URL:?Set CMO_UPSTREAM_URL to the upstream engine repository URL}"
 upstream_branch="${CMO_UPSTREAM_BRANCH:-unstable}"
 target_branch="${CMO_TARGET_BRANCH:-unstable}"
 stamp="$(date -u +%Y%m%d)"
@@ -21,7 +21,7 @@ git fetch upstream "$upstream_branch"
 git fetch origin "$target_branch"
 
 gh label create upstream-sync \
-    --description "Automated merge from valkey-io/valkey unstable" \
+    --description "Automated merge from the upstream engine unstable" \
     --color 1D76DB >/dev/null 2>&1 || true
 
 existing="$(gh pr list --base "$target_branch" --state open --label upstream-sync \
@@ -51,7 +51,7 @@ if git merge-base --is-ancestor "upstream/${upstream_branch}" HEAD; then
     fi
 else
     git merge --no-ff --no-edit "upstream/${upstream_branch}" \
-        -m "Merge upstream valkey-io/valkey ${upstream_branch}"
+        -m "Merge upstream the upstream engine ${upstream_branch}"
 fi
 
 # A normal push only. Do not add --force.
@@ -61,10 +61,10 @@ if [[ -z "$existing" ]]; then
     gh pr create \
         --base "$target_branch" \
         --head "$branch" \
-        --title "Sync upstream valkey-io/valkey ${upstream_branch} (${stamp})" \
+        --title "Sync upstream the upstream engine ${upstream_branch} (${stamp})" \
         --label upstream-sync \
         --body "$(cat <<EOF
-Automated merge of [\`valkey-io/valkey\`](https://github.com/valkey-io/valkey) \`${upstream_branch}\` into Cache-Me-Outside.
+Automated merge of [\`the upstream engine\`](https://github.com/the upstream engine) \`${upstream_branch}\` into Cache-Me-Outside.
 
 This workflow pushes a normal branch update and opens a pull request. It does not force-push. If the merge conflicts, the job fails and the branch is left for a manual resolution.
 

@@ -1,12 +1,20 @@
 # topology: standalone, sentinel, or cluster.
 topology: standalone
 
+# Production installs should pin the image by digest. Set digest to the
+# sha256 of the image you built and verified (docker buildx imagetools inspect,
+# or the release notes). With a digest set the tag is only a label; the
+# kubelet pulls exactly those bytes. Leave it empty for local kind or k3s runs.
+#   --set image.tag=1.4.0 --set image.digest=sha256:<64 hex>
 image:
   repository: cache-me-outside
   tag: local
+  digest: ""
   pullPolicy: IfNotPresent
 
 # Create the Secret out of band. This chart does not generate passwords.
+# Every key is mounted read-only at /etc/cmo-auth and read by path (CMO_*_FILE).
+# No password appears in the pod spec or its environment.
 #   kubectl create secret generic cache-me-outside-auth \
 #     --from-literal=admin-user=admin \
 #     --from-literal=admin-password='<16+ chars>' \
@@ -26,12 +34,14 @@ auth:
   clusterUserKey: cluster-user
   clusterPasswordKey: cluster-password
 
+# Data pods carry a memory limit and a CPU request only. A CPU limit makes the
+# kernel throttle the main thread and the fork child during RDB/AOF rewrites,
+# which shows up as latency spikes. Add limits.cpu only if your platform forces it.
 resources:
   requests:
     cpu: 100m
     memory: 256Mi
   limits:
-    cpu: "1"
     memory: 512Mi
 
 # Keep maxmemory at or below half the memory limit. Forked rewrites need the rest.
@@ -53,14 +63,22 @@ persistence:
 scheduling:
   spread: true
 
+# Three different checks. startup and liveness are TCP connects to the node
+# port: cheap, and they never fail because a node is loading a large dataset or
+# a password rotated. readiness runs an authenticated PING and removes the pod
+# from the Service while it cannot answer. startup allows
+# periodSeconds x failureThreshold (150s by default) for the first boot and
+# for loading a big RDB or AOF; raise failureThreshold for larger datasets.
 probes:
-  readiness:
-    initialDelaySeconds: 3
+  startup:
     periodSeconds: 5
     timeoutSeconds: 3
-    failureThreshold: 12
+    failureThreshold: 30
+  readiness:
+    periodSeconds: 5
+    timeoutSeconds: 3
+    failureThreshold: 6
   liveness:
-    initialDelaySeconds: 15
     periodSeconds: 10
     timeoutSeconds: 3
     failureThreshold: 6
@@ -75,6 +93,14 @@ gracefulShutdown:
 # that does not enforce NetworkPolicy.
 networkPolicy:
   enabled: true
+  # DNS egress is limited to the cluster DNS pods, not port 53 on any address.
+  # The defaults match CoreDNS (also on k3s, kind, EKS, GKE, AKS). Change them
+  # for NodeLocal DNSCache or a distribution that labels DNS differently.
+  dns:
+    namespaceSelector:
+      kubernetes.io/metadata.name: kube-system
+    podSelector:
+      k8s-app: kube-dns
 
 # Optional Prometheus scrape. Off by default. The exporter uses the admin
 # password because the app user cannot run INFO. ServiceMonitor needs the
@@ -85,6 +111,8 @@ metrics:
     image:
       repository: oliver006/redis_exporter
       tag: v1.67.0
+      # Pin by digest in production, same as image.digest.
+      digest: ""
       pullPolicy: IfNotPresent
     port: 9121
     resources:

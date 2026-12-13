@@ -1,6 +1,6 @@
 # cachemeoutside (Python)
 
-A thin wrapper over [valkey-glide](https://github.com/valkey-io/valkey-glide).
+A thin wrapper over the official GLIDE client (Apache-2.0).
 
 ```python
 import asyncio, cachemeoutside as cmo

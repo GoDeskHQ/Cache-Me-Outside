@@ -22,11 +22,11 @@ Passwords are not in the config file. The entrypoint writes `/tmp/cmo-users.acl`
 | `CMO_MAXMEMORY_POLICY` | `allkeys-lru` | Eviction policy |
 | `CMO_CONTAINER_MEMORY` | `512m` | Docker memory limit. Keep it at least twice `CMO_MAXMEMORY` |
 | `CMO_CPUS` | `1.0` | Compose CPU cap |
-| `CMO_IO_THREADS` | `1` | Valkey `io-threads`. `1` is the main thread only |
+| `CMO_IO_THREADS` | `1` | CMO `io-threads`. `1` is the main thread only |
 | `CMO_REPLICAS` | `2` | Sentinel data replicas, not counting the primary |
 | `CMO_SENTINELS` | `3` | Sentinel processes. Quorum is a majority unless `CMO_SENTINEL_QUORUM` is set |
 | `CMO_SENTINEL_DOWN_AFTER_MS` | `5000` | How long Sentinel waits before calling a primary down |
-| `CMO_SENTINEL_FAILOVER_TIMEOUT` | `60000` | Sentinel failover timeout. Valkey's own default is 180s |
+| `CMO_SENTINEL_FAILOVER_TIMEOUT` | `60000` | Sentinel failover timeout. CMO's own default is 180s |
 | `CMO_SENTINEL_ANNOUNCE_HOSTNAMES` | `no` | `yes` makes replicas announce hostnames and turns on Sentinel hostname resolution. The default stores IPs |
 | `CMO_SENTINEL_MEMORY` | `128m` | Memory limit for a Sentinel container |
 | `CMO_SENTINEL_CPUS` | `1.0` | CPU cap for a Sentinel container. `0.25` or less can put Sentinel into TILT |
@@ -43,7 +43,7 @@ Passwords are not in the config file. The entrypoint writes `/tmp/cmo-users.acl`
 | `CMO_NETWORK` | `cache-me-outside` | Docker network name for networks this tooling creates |
 | `CMO_NAME_PREFIX` | `cache-me-outside` | Container and volume name prefix. The standalone container is this prefix |
 | `CMO_PRODUCTION_PROJECT` | `cache-me-outside` | Name test scripts refuse unless `--i-know` is passed |
-| `CMO_SUBNET` | unset | Optional IPv4 CIDR for the Compose network. See below |
+| `CMO_SUBNET` | derived | IPv4 CIDR of the Compose network. Always pinned. See below |
 | `CMO_REPL_USER` | unset | Optional replication user. Unset uses admin |
 | `CMO_REPL_PASSWORD` | unset | Required when `CMO_REPL_USER` is set |
 | `CMO_SENTINEL_USER` | unset | Optional Sentinel auth user. Unset uses admin |
@@ -57,7 +57,7 @@ Passwords are not in the config file. The entrypoint writes `/tmp/cmo-users.acl`
 
 Test scripts (`smoke.sh`, `sentinel-failover.sh`, `cluster-scale-test.sh`) force `cmo-test` when those three are unset, and they refuse to run when any of them equals `CMO_PRODUCTION_PROJECT` or `cache-me-outside` unless you pass `--i-know`. `./down.sh` stops containers for the project it was given and keeps volumes unless `--volumes` is passed. Deleting volumes for the default project also requires `--i-know` or an explicit `CMO_PROJECT`. `--remove-orphans` is off unless you pass it. A test run therefore does not remove a coexisting default-project container or its volume.
 
-`CMO_SUBNET` is optional and has no default. On a busy Docker host the built-in address pools can be exhausted. Docker then hands the next network a `192.168.x.0/20` (or another range from those pools) that overlaps the LAN, and containers on that network lose the route to the LAN. Set `CMO_SUBNET` to a free IPv4 CIDR, prefix `/8` through `/28`, when that happens. The example `203.0.113.0/24` is TEST-NET-3 documentation space, not a range to put on a real LAN. The subnet is applied to the network this project creates. It is not applied to an external `proxy-net`.
+`CMO_SUBNET` is the IPv4 subnet of the Compose network this project creates, and the network is always pinned to one. When it is unset the production project uses `10.242.64.0/24` and every other project gets a stable `10.242.N.0/24` (N from 65 to 127) derived from its project name, so two projects can run side by side. Docker's built-in address pools are never used for these networks. On a busy host they can hand out a `192.168.x.0/20` range that overlaps the LAN and cuts containers off from it. Set `CMO_SUBNET` to any free IPv4 CIDR, prefix `/8` through `/28`, to override the default. Ranges inside `CMO_RESERVED_SUBNETS` are refused. It defaults to `192.168.0.0/16` (LANs) and `172.16.0.0/12` (Docker's default pools); set it to a space-separated list to reserve more. The subnet is not applied to an external `proxy-net`.
 
 Optional ACL users must differ from each other and from admin and app, including the passwords. Leave them unset to keep using admin. The Helm chart reads the same variables from optional Secret keys (`repl-user`, `repl-password`, `sentinel-user`, `sentinel-password`, `cluster-user`, `cluster-password`). A missing key leaves that variable unset.
 
@@ -72,7 +72,7 @@ Allowed eviction policies: `allkeys-lru`, `allkeys-lfu`, `allkeys-random`, `vola
 - AOF, `appendfsync everysec`, directory `/data/appendonlydir`
 - RDB snapshots: 1 change after 3600s, 100 changes after 300s, 10000 changes after 60s, file `/data/dump.rdb`
 
-On startup Valkey loads the AOF when it is enabled, because that is the more complete history. The volume keeps both.
+On startup CMO loads the AOF when it is enabled, because that is the more complete history. The volume keeps both.
 
 ## Process defaults that are not env vars
 
