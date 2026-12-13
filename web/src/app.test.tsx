@@ -6,6 +6,7 @@ import { SessionProvider } from "./session";
 import { nextState } from "./components/Shredder";
 import { clickPoint, trackingAllowed } from "./beacon";
 import { discounted, money } from "./api";
+import { KINDS, recallPath } from "./pages/memory";
 import { auditQuery, heatAlpha, mergeAudit, uptime } from "./pages/admin";
 
 const render = (path: string, me: any = null) =>
@@ -17,6 +18,7 @@ describe("routing", () => {
     expect(matchRoute("/pricing/").name).toBe("/pricing");
     expect(matchRoute("/admin").name).toBe("/admin/ops");
     expect(matchRoute("/admin/audit").name).toBe("/admin/audit");
+    expect(matchRoute("/app/memory").name).toBe("/app/memory");
     expect(matchRoute("/app/instances/" + "a".repeat(32))).toEqual({ name: "/app/instance", param: "a".repeat(32) });
     expect(matchRoute("/app/instances/nope").name).toBe("404");
     expect(matchRoute("/wp-admin").name).toBe("404");
@@ -111,5 +113,19 @@ describe("audit log and metrics helpers", () => {
     expect(uptime(59)).toBe("0m");
     expect(uptime(3720)).toBe("1h 2m");
     expect(uptime(90000)).toBe("1d 1h");
+  });
+});
+
+describe("agent memory", () => {
+  const me = { user: { id: "2", email: "dev@example.com", role: "user", email_verified: true, two_factor_enabled: false, sms_consent: false }, is_admin: false };
+  it("renders the memory console", () => {
+    const html = render("/app/memory", me);
+    expect(html).toContain("Agent memory");
+    expect(html).toContain("Create bank");
+  });
+  it("builds recall paths", () => {
+    expect(recallPath("proj", " postgres ", "decision")).toBe("/api/memory/banks/proj/memories?limit=50&q=postgres&kind=decision");
+    expect(recallPath("proj", "", "")).toBe("/api/memory/banks/proj/memories?limit=50");
+    expect(KINDS).toContain("status");
   });
 });

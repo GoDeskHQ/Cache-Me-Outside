@@ -36,6 +36,7 @@ services:
       CMO_INSTANCE_HOST: ${CMO_INSTANCE_HOST:-}
       CMO_INSTANCE_PORT: ${CMO_INSTANCE_PORT:-6379}
       CMO_INSTANCE_TLS: ${CMO_INSTANCE_TLS:-true}
+      CMO_MEMORY_KEY: ${CMO_MEMORY_KEY:-}
       CMO_NODE_TOKEN_FILE: /run/secrets/node_token
       CMO_STRIPE_SECRET_KEY_FILE: /run/secrets/stripe_secret_key
       CMO_STRIPE_WEBHOOK_SECRET_FILE: /run/secrets/stripe_webhook_secret

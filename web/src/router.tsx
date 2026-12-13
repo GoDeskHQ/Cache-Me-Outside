@@ -40,7 +40,7 @@ export function matchRoute(path: string): { name: string; param?: string } {
   if (p === "/app") return { name: "/app" };
   const inst = p.match(/^\/app\/instances\/([a-f0-9]{32})$/);
   if (inst) return { name: "/app/instance", param: inst[1] };
-  if (["/app/billing", "/app/account"].includes(p)) return { name: p };
+  if (["/app/billing", "/app/account", "/app/memory"].includes(p)) return { name: p };
   if (p === "/admin" || ["/admin/heatmap", "/admin/crm", "/admin/coupons", "/admin/ops", "/admin/audit"].includes(p)) return { name: p === "/admin" ? "/admin/ops" : p };
   return { name: "404" };
 }

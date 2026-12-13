@@ -37,6 +37,11 @@ func fakeServer(t *testing.T) (*httptest.Server, *[]string) {
 			w.Write([]byte(`{"user":{"email":"dev@example.com","role":"user"},"is_admin":false}`))
 		case "GET /api/instances":
 			w.Write([]byte(`{"instances":[{"id":"i1","name":"orders","status":"running","memory_mb":256,"eviction_policy":"allkeys-lru"}]}`))
+		case "POST /api/memory/banks/proj/memories":
+			w.WriteHeader(201)
+			w.Write([]byte(`{"memory":{"id":"m2"},"superseded":"m1","duplicate":false}`))
+		case "GET /api/memory/banks/proj/memories":
+			w.Write([]byte(`{"memories":[{"id":"m2","kind":"decision","key":"db.engine","content":"Move to Postgres"}]}`))
 		case "GET /api/instances/i1/connect":
 			w.Write([]byte(`{"endpoint":{"host":"orders.cache.example","port":6379,"tls":true,"username":"app"},"connection_string":"rediss://app:<password>@orders.cache.example:6379","password_env":"CMO_PASSWORD","snippets":[{"client":"redis-py","language":"python","title":"redis-py","install":"pip install redis","code":"import redis\n"}]}`))
 		case "POST /api/instances/i1/snapshots":
@@ -90,6 +95,12 @@ func TestLoginWhoamiInstancesLogout(t *testing.T) {
 		t.Fatal(out)
 	}
 	if code, out, _ = runCLI(t, "", "instances", "connect", "orders", "--client", "redis-py"); code != 0 || !strings.Contains(out, "rediss://app:<password>@") || !strings.Contains(out, "pip install redis") {
+		t.Fatal(out)
+	}
+	if code, out, _ = runCLI(t, "", "memory", "remember", "proj", "decision", "Move", "to", "Postgres", "--key", "db.engine"); code != 0 || !strings.Contains(out, "supersedes m1") {
+		t.Fatal(out)
+	}
+	if code, out, _ = runCLI(t, "", "memory", "recall", "proj", "postgres"); code != 0 || !strings.Contains(out, "decision [db.engine]: Move to Postgres") {
 		t.Fatal(out)
 	}
 	if code, out, _ = runCLI(t, "", "instances", "snapshot", "orders"); code != 0 || !strings.Contains(out, "s1 requested") {

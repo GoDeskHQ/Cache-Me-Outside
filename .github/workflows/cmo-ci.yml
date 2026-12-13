@@ -32,6 +32,12 @@ jobs:
       - name: Branding guard
         run: python3 deploy/ci/check-branding.py
 
+      - name: Dockerfile Go package copy lists
+        run: python3 deploy/ci/check-go-copy-lists.py
+
+      - name: Mirror cut-over (GitGoat primary, no GitHub registry or services)
+        run: python3 deploy/ci/check-mirror-cutover.py
+
       - name: License headers (REUSE)
         run: |
           python3 -m venv "${{ runner.temp }}/reuse"

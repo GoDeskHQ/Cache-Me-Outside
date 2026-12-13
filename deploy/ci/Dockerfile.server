@@ -80,8 +80,10 @@ ENV GOTOOLCHAIN=local CGO_ENABLED=0
 WORKDIR /src/cmod
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
+COPY cmd/cmod ./cmd/cmod
 COPY cmd/cmo ./cmd/cmo
 COPY cmd/cmo-agent ./cmd/cmo-agent
+COPY internal/cmod ./internal/cmod
 COPY internal/cmo ./internal/cmo
 COPY internal/agent ./internal/agent
 COPY internal/resp ./internal/resp
@@ -94,6 +96,7 @@ RUN set -e; mkdir -p /out; \
     done; \
     for arch in amd64 arm64; do \
         GOOS=linux GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "/out/cmo-agent_linux_${arch}" ./cmd/cmo-agent; \
+        GOOS=linux GOARCH="$arch" go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o "/out/cmod_linux_${arch}" ./cmd/cmod; \
     done; \
     /out/cmo_linux_amd64 version | grep -qx "$VERSION"; \
     ls -l /out

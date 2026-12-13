@@ -141,3 +141,9 @@ The node agent picks pending requests up from `GET /api/nodes/desired`
 reports `completed`, `failed` or `started` (accepted, still running) to
 `POST /api/nodes/snapshots/{id}`. Finished snapshots never change.
 `GET /api/instances/{id}/snapshots` lists the history.
+
+## Agent memory
+
+See [agent-memory.md](agent-memory.md) for the memory service API, and
+[release-hardening.md](release-hardening.md) for auto-update, the exposure
+check and the CI guards.

@@ -317,6 +317,8 @@ func ExecRunner(ctx context.Context, dir string, argv ...string) ([]byte, error)
 type Host struct {
 	Dir string
 	Run Runner
+	// Health, when set, must pass after an upgrade or it is rolled back.
+	Health func(ctx context.Context) error
 }
 
 func (h Host) compose(ctx context.Context, args ...string) ([]byte, error) {
@@ -487,6 +489,11 @@ func (h Host) Upgrade(ctx context.Context, image string) error {
 	}
 	if out, err := h.Up(ctx); err != nil {
 		return rollback(fmt.Errorf("start: %v: %s", err, strings.TrimSpace(string(out))))
+	}
+	if h.Health != nil {
+		if err := h.Health(ctx); err != nil {
+			return rollback(fmt.Errorf("health: %v", err))
+		}
 	}
 	return nil
 }

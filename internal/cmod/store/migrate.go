@@ -56,6 +56,15 @@ var migrations = []migration{
 		"CREATE INDEX instance_snapshots_instance ON instance_snapshots (instance_id, requested_at)",
 		"CREATE INDEX instance_snapshots_status ON instance_snapshots (status)",
 	}},
+	{8, "agent memory service", []string{
+		"CREATE TABLE memory_banks (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, retention_days INTEGER NOT NULL DEFAULT 0, created_at BIGINT NOT NULL, UNIQUE (user_id, name))",
+		"CREATE TABLE memories (id TEXT PRIMARY KEY, bank_id TEXT NOT NULL REFERENCES memory_banks(id) ON DELETE CASCADE, kind TEXT NOT NULL, key TEXT NOT NULL DEFAULT '', content TEXT NOT NULL, tags TEXT NOT NULL DEFAULT '', session TEXT NOT NULL DEFAULT '', hash TEXT NOT NULL, created_at BIGINT NOT NULL, expires_at BIGINT NOT NULL DEFAULT 0, superseded_by TEXT NOT NULL DEFAULT '', superseded_at BIGINT NOT NULL DEFAULT 0)",
+		"CREATE INDEX memories_bank_live ON memories (bank_id, superseded_by, created_at)",
+		"CREATE INDEX memories_bank_key ON memories (bank_id, key)",
+		"CREATE TABLE memory_artifacts (bank_id TEXT NOT NULL REFERENCES memory_banks(id) ON DELETE CASCADE, hash TEXT NOT NULL, name TEXT NOT NULL, mime TEXT NOT NULL, size BIGINT NOT NULL, data TEXT NOT NULL, created_at BIGINT NOT NULL, PRIMARY KEY (bank_id, hash))",
+		"CREATE TABLE memory_checkpoints (id TEXT PRIMARY KEY, bank_id TEXT NOT NULL REFERENCES memory_banks(id) ON DELETE CASCADE, name TEXT NOT NULL, count INTEGER NOT NULL, created_at BIGINT NOT NULL)",
+		"CREATE TABLE memory_locks (bank_id TEXT NOT NULL REFERENCES memory_banks(id) ON DELETE CASCADE, name TEXT NOT NULL, owner TEXT NOT NULL, token TEXT NOT NULL, expires_at BIGINT NOT NULL, PRIMARY KEY (bank_id, name))",
+	}},
 }
 
 // Migrate applies every pending migration, each in its own transaction.

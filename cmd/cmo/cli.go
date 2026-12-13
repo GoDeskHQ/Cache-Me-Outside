@@ -43,11 +43,17 @@ Control plane:
   cmo instances connect INSTANCE [--client NAME] [--user USER]
   cmo instances snapshot|snapshots INSTANCE
 
+Agent memory:
+  cmo memory banks | create-bank NAME
+  cmo memory remember BANK KIND CONTENT [--key K] [--tag T] [--session S]
+  cmo memory recall BANK [QUERY] [--kind K] [--as-of UNIX] | brief BANK
+  cmo memory forget|export|import|checkpoint|restore BANK [ARG]
+
 Client compatibility:
   cmo compat check --addr HOST:PORT [--tls] [--user USER] [--password-stdin]
 
 Server hosting (Linux):
-  cmo host init|up|down|status|logs|backup|restore|upgrade|uninstall
+  cmo host init|up|down|status|logs|backup|restore|upgrade|auto-update|uninstall
 
 Updates:
   cmo self-update [--check]     (applies only with SELF_UPDATE_ENABLED=true)
@@ -91,6 +97,8 @@ func run(args []string, e env) int {
 		err = cmdInstances(ctx, args[1:], e)
 	case "compat":
 		err = cmdCompat(ctx, args[1:], e)
+	case "memory", "mem":
+		err = cmdMemory(ctx, args[1:], e)
 	case "host":
 		err = cmdHost(ctx, args[1:], e)
 	case "self-update":
@@ -562,7 +570,7 @@ func keysCmd(ctx context.Context, c *client.Client, base string, args []string, 
 
 func cmdHost(ctx context.Context, args []string, e env) error {
 	if len(args) == 0 {
-		return errors.New("usage: cmo host init|up|down|status|logs|backup|restore|upgrade|uninstall [--dir DIR]")
+		return errors.New("usage: cmo host init|up|down|status|logs|backup|restore|upgrade|auto-update|uninstall [--dir DIR]")
 	}
 	sub := args[0]
 	fs := flags("host "+sub, e)
@@ -572,6 +580,8 @@ func cmdHost(ctx context.Context, args []string, e env) error {
 	public := fs.String("public-url", "", "public https URL")
 	admin := fs.String("admin-email", "", "admin email")
 	port := fs.Int("port", 8080, "port published on 127.0.0.1")
+	checkOnly := fs.Bool("check", false, "auto-update: only report what would be deployed")
+	attempts := fs.Int("health-attempts", 30, "auto-update: health checks before rolling back")
 	agent := fs.Bool("with-agent", false, "also run the node agent")
 	tail := fs.Int("tail", 200, "log lines")
 	purge := fs.Bool("purge", false, "uninstall: also delete data and secrets")
@@ -629,6 +639,8 @@ func cmdHost(ctx context.Context, args []string, e env) error {
 		}
 		fmt.Fprintln(e.out, "upgraded to", *image)
 		return nil
+	case "auto-update":
+		return hostAutoUpdate(ctx, h, *checkOnly, *port, *attempts, e)
 	case "uninstall":
 		if !*yes {
 			return errors.New("uninstall stops the service and removes the unit; re-run with --yes (add --purge to delete data and secrets)")
