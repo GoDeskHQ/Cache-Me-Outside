@@ -92,7 +92,7 @@ func (o *Options) defaults() error {
 		o.ListenPort = 8080
 	}
 	if o.AdminEmail == "" {
-		o.AdminEmail = "admin@cachemeoutside.io"
+		o.AdminEmail = "admin@cachemeoutside.co"
 	}
 	if !projectRe.MatchString(o.Project) {
 		return fmt.Errorf("project name %q is invalid", o.Project)

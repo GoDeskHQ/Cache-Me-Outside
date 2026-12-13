@@ -47,7 +47,7 @@ describe("routing", () => {
     expect(html).not.toContain("Coupon codes");
   });
   it("admins get the admin navigation", () => {
-    const me = { user: { id: "1", email: "admin@cachemeoutside.io", role: "admin", email_verified: true, two_factor_enabled: false, sms_consent: false }, is_admin: true };
+    const me = { user: { id: "1", email: "admin@cachemeoutside.co", role: "admin", email_verified: true, two_factor_enabled: false, sms_consent: false }, is_admin: true };
     const html = render("/admin/ops", me);
     expect(html).toContain("Heatmap");
     expect(html).toContain("Leads");
@@ -95,7 +95,7 @@ describe("helpers", () => {
 });
 
 describe("audit log and metrics helpers", () => {
-  const admin = { user: { id: "1", email: "admin@cachemeoutside.io", role: "admin", email_verified: true, two_factor_enabled: false, sms_consent: false }, is_admin: true };
+  const admin = { user: { id: "1", email: "admin@cachemeoutside.co", role: "admin", email_verified: true, two_factor_enabled: false, sms_consent: false }, is_admin: true };
   it("renders the audit page with filters for admins", () => {
     const html = render("/admin/audit", admin);
     expect(html).toContain("Audit log");

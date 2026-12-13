@@ -98,7 +98,7 @@ func Load(env Getenv) (Config, error) {
 		Listen:               get("CMO_LISTEN", "127.0.0.1:8080"),
 		DatabaseURL:          get("CMO_DATABASE_URL", "sqlite://data/cmod.db"),
 		PublicURL:            strings.TrimRight(get("CMO_PUBLIC_URL", ""), "/"),
-		AdminEmail:           NormalizeEmail(get("CMO_ADMIN_EMAIL", "admin@cachemeoutside.io")),
+		AdminEmail:           NormalizeEmail(get("CMO_ADMIN_EMAIL", "admin@cachemeoutside.co")),
 		SecurityContact:      get("CMO_SECURITY_CONTACT", "mailto:security@godesk.io"),
 		SecureCookies:        get("CMO_SECURE_COOKIES", "true") != "false",
 		TrustProxy:           get("CMO_TRUST_PROXY", "false") == "true",

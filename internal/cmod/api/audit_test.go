@@ -7,7 +7,7 @@ import (
 
 func TestAuditLogAndMetrics(t *testing.T) {
 	e := newEnv(t, nil)
-	admin := e.user("admin@cachemeoutside.io")
+	admin := e.user("admin@cachemeoutside.co")
 	u := e.user("audit@cache.example")
 	bad := e.client()
 	bad.do("POST", "/api/auth/login", map[string]any{"email": "audit@cache.example", "password": "wrong-password-123"}).want(t, 401)

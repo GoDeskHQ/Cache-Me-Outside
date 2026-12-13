@@ -24,7 +24,7 @@ SIGTERM/SIGINT.
   cookie-authenticated write needs the `X-CSRF-Token` returned at login.
   The CLI and desktop app use bearer tokens (`cmo_pat_...`).
 - Admin is granted only to the verified `CMO_ADMIN_EMAIL`
-  (default `admin@cachemeoutside.io`); `admin@godesk.io` is always a regular
+  (default `admin@cachemeoutside.co`); `admin@godesk.io` is always a regular
   user here.
 - Email two-factor is off by default and turned on at `PUT /api/account/2fa`.
 - SMS consent stores the flag, time and IP; the send guard refuses any text

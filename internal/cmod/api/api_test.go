@@ -234,17 +234,17 @@ func TestRegisterVerifyAndAdminRules(t *testing.T) {
 	c := e.client()
 	c.do("POST", "/api/auth/register", map[string]any{"email": "x@cache.example", "password": "short"}).want(t, 400)
 	c.do("POST", "/api/auth/register", map[string]any{"email": "not-an-email", "password": pw}).want(t, 400)
-	r := c.do("POST", "/api/auth/register", map[string]any{"email": "Admin@CacheMeOutside.io", "password": pw}).want(t, 201)
+	r := c.do("POST", "/api/auth/register", map[string]any{"email": "Admin@CacheMeOutside.co", "password": pw}).want(t, 201)
 	if r.obj("user")["role"] != "user" {
 		t.Fatal("admin role before verification")
 	}
-	c.do("POST", "/api/auth/register", map[string]any{"email": "admin@cachemeoutside.io", "password": pw}).want(t, 409)
-	c.do("POST", "/api/auth/verify-email", map[string]any{"email": "admin@cachemeoutside.io", "verification_id": r.m["verification_id"], "code": "000000x"}).want(t, 400)
-	v := c.do("POST", "/api/auth/verify-email", map[string]any{"email": "admin@cachemeoutside.io", "verification_id": r.m["verification_id"], "code": e.lastCode("admin@cachemeoutside.io")}).want(t, 200)
+	c.do("POST", "/api/auth/register", map[string]any{"email": "admin@cachemeoutside.co", "password": pw}).want(t, 409)
+	c.do("POST", "/api/auth/verify-email", map[string]any{"email": "admin@cachemeoutside.co", "verification_id": r.m["verification_id"], "code": "000000x"}).want(t, 400)
+	v := c.do("POST", "/api/auth/verify-email", map[string]any{"email": "admin@cachemeoutside.co", "verification_id": r.m["verification_id"], "code": e.lastCode("admin@cachemeoutside.co")}).want(t, 200)
 	if v.obj("user")["role"] != "admin" {
 		t.Fatalf("configured admin not promoted: %s", v.raw)
 	}
-	l := c.do("POST", "/api/auth/login", map[string]any{"email": "admin@cachemeoutside.io", "password": pw}).want(t, 200)
+	l := c.do("POST", "/api/auth/login", map[string]any{"email": "admin@cachemeoutside.co", "password": pw}).want(t, 200)
 	c.csrf = l.m["csrf_token"].(string)
 	c.do("GET", "/api/admin/users", nil).want(t, 200)
 
@@ -353,7 +353,7 @@ func TestSMSConsentAndGuard(t *testing.T) {
 
 func TestCouponsAndGodMode(t *testing.T) {
 	e := newEnv(t, nil)
-	a := e.user("admin@cachemeoutside.io")
+	a := e.user("admin@cachemeoutside.co")
 	u := e.user("buyer@cache.example")
 	u.do("GET", "/api/admin/coupons", nil).want(t, 403)
 	list := a.do("GET", "/api/admin/coupons", nil).want(t, 200).m["coupons"].([]any)
@@ -443,7 +443,7 @@ func TestCRMLeadsAndHeatmap(t *testing.T) {
 	pub.do("POST", "/api/contact", map[string]any{"name": "Pat", "email": "pat@example.com", "message": "Need a cache"}).want(t, 201)
 	pub.do("POST", "/api/contact", map[string]any{"name": "Bot", "email": "b@example.com", "message": "x", "website": "spam"}).want(t, 201)
 	pub.do("POST", "/api/contact", map[string]any{"name": "", "email": "bad", "message": ""}).want(t, 400)
-	a := e.user("admin@cachemeoutside.io")
+	a := e.user("admin@cachemeoutside.co")
 	e.user("u@cache.example").do("GET", "/api/admin/crm/leads", nil).want(t, 403)
 	leads := a.do("GET", "/api/admin/crm/leads", nil).want(t, 200).m["leads"].([]any)
 	if len(leads) != 1 {
@@ -542,7 +542,7 @@ func TestOpsOverviewAndHeartbeat(t *testing.T) {
 	u := e.user("ops@cache.example")
 	u.do("POST", "/api/instances", map[string]any{"name": "one"}).want(t, 201)
 	u.do("GET", "/api/admin/ops", nil).want(t, 403)
-	a := e.user("admin@cachemeoutside.io")
+	a := e.user("admin@cachemeoutside.co")
 	ops := a.do("GET", "/api/admin/ops", nil).want(t, 200)
 	if ops.obj("nodes")["healthy"] != float64(1) || ops.obj("instances")["total"] != float64(1) || ops.obj("updater")["self_update_enabled"] != false {
 		t.Fatalf("ops: %s", ops.raw)

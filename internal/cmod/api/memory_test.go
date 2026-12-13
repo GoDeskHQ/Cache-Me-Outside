@@ -30,7 +30,7 @@ func TestMemoryBanksAndOwnership(t *testing.T) {
 	u.do("PATCH", "/api/memory/banks/project-a", map[string]any{"retention_days": 7}).want(t, 200)
 	u.do("DELETE", "/api/memory/banks/project-a", nil).want(t, 400)
 	u.do("DELETE", "/api/memory/banks/project-a?confirm=project-a", nil).want(t, 204)
-	admin := e.user("admin@cachemeoutside.io")
+	admin := e.user("admin@cachemeoutside.co")
 	a := admin.do("GET", "/api/admin/audit?action=memory.", nil).want(t, 200)
 	seen := map[string]bool{}
 	for _, raw := range a.m["entries"].([]any) {

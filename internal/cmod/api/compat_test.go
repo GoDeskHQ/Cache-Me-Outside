@@ -69,7 +69,7 @@ func TestSnapshots(t *testing.T) {
 	}
 	u.do("POST", "/api/instances/"+id+"/snapshots", nil).want(t, 202) // a new request is allowed once finished
 
-	admin := e.user("admin@cachemeoutside.io")
+	admin := e.user("admin@cachemeoutside.co")
 	a := admin.do("GET", "/api/admin/audit?action=instance.snapshot", nil).want(t, 200)
 	if len(a.m["entries"].([]any)) < 2 {
 		t.Fatalf("snapshot requests must be audited: %s", a.raw)
@@ -78,7 +78,7 @@ func TestSnapshots(t *testing.T) {
 
 func TestMetricsSummary(t *testing.T) {
 	e := newEnv(t, nil)
-	admin := e.user("admin@cachemeoutside.io")
+	admin := e.user("admin@cachemeoutside.co")
 	u := e.user("metrics@cache.example")
 	u.do("POST", "/api/instances", map[string]any{"name": "counted"}).want(t, 201)
 	u.do("GET", "/api/admin/metrics/summary", nil).want(t, 403)

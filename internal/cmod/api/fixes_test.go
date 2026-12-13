@@ -44,7 +44,7 @@ func TestInstanceCreateAuditTarget(t *testing.T) {
 	e := newEnv(t, nil)
 	u := e.user("target@cache.example")
 	id := u.do("POST", "/api/instances", map[string]any{"name": "targeted"}).want(t, 201).m["id"].(string)
-	admin := e.user("admin@cachemeoutside.io")
+	admin := e.user("admin@cachemeoutside.co")
 	a := admin.do("GET", "/api/admin/audit?action=instance.create", nil).want(t, 200)
 	for _, raw := range a.m["entries"].([]any) {
 		if en := raw.(map[string]any); en["target"] == "id="+id {
