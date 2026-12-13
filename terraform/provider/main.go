@@ -6,7 +6,7 @@ import (
 	"flag"
 	"log"
 
-	"github.com/GoDeskio/Cache-Me-Outside/terraform/provider/internal/provider"
+	"github.com/GoDeskHQ/Cache-Me-Outside/terraform/provider/internal/provider"
 	"github.com/hashicorp/terraform-plugin-framework/providerserver"
 )
 

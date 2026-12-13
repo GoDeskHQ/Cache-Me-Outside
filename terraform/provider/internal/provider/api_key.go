@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/GoDeskio/Cache-Me-Outside/terraform/provider/internal/keys"
+	"github.com/GoDeskHQ/Cache-Me-Outside/terraform/provider/internal/keys"
 	"github.com/hashicorp/terraform-plugin-framework/resource"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema"
 	"github.com/hashicorp/terraform-plugin-framework/resource/schema/planmodifier"

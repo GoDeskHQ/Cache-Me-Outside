@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/GoDeskio/Cache-Me-Outside/terraform/provider/internal/keys"
-	"github.com/GoDeskio/Cache-Me-Outside/terraform/provider/internal/resp"
+	"github.com/GoDeskHQ/Cache-Me-Outside/terraform/provider/internal/keys"
+	"github.com/GoDeskHQ/Cache-Me-Outside/terraform/provider/internal/resp"
 )
 
 // TestLiveACL runs against a real server when CMO_TEST_ADDR is set (CI starts

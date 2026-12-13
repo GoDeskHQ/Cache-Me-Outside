@@ -9,7 +9,7 @@ import (
 	"log"
 	"os"
 
-	cmo "github.com/GoDeskio/Cache-Me-Outside/sdk/go"
+	cmo "github.com/GoDeskHQ/Cache-Me-Outside/sdk/go"
 )
 
 func main() {

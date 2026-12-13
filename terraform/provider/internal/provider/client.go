@@ -5,7 +5,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/GoDeskio/Cache-Me-Outside/terraform/provider/internal/resp"
+	"github.com/GoDeskHQ/Cache-Me-Outside/terraform/provider/internal/resp"
 )
 
 // Admin talks to every data node so a key works wherever a client lands

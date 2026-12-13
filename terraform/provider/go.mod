@@ -1,4 +1,4 @@
-module github.com/GoDeskio/Cache-Me-Outside/terraform/provider
+module github.com/GoDeskHQ/Cache-Me-Outside/terraform/provider
 
 go 1.27.3
 
