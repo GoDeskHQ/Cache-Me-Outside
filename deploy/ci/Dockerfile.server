@@ -44,19 +44,24 @@ RUN ./runtest --dump-logs \
         --single unit/shutdown \
         --single unit/cluster/slot-ownership
 
-# cmod control plane: vet, race-enabled unit and integration tests, static build.
+# Go: cmod control plane, the cmo CLI and cmo-agent. vet, race-enabled unit and
+# integration tests, static builds.
 FROM base AS cmod
 ENV GOTOOLCHAIN=local CGO_ENABLED=1
 WORKDIR /src/cmod
 COPY go.mod go.sum ./
 RUN go mod download && go mod verify
 COPY cmd/cmod ./cmd/cmod
+COPY cmd/cmo ./cmd/cmo
+COPY cmd/cmo-agent ./cmd/cmo-agent
 COPY internal/cmod ./internal/cmod
+COPY internal/cmo ./internal/cmo
+COPY internal/agent ./internal/agent
+COPY internal/resp ./internal/resp
 RUN test -z "$(gofmt -l cmd internal)" \
     && go vet ./... \
     && go test -race -count=1 ./... \
-    && CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/cmod ./cmd/cmod \
-    && /out/cmod version
+    && for b in cmod cmo cmo-agent; do CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/$b ./cmd/$b && /out/$b version; done
 
 # Web app: typecheck, unit tests, production build and the built-shell check
 # (the bundle must load and render the landing, login and 404 pages).
@@ -66,6 +71,16 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci --no-audit --no-fund
 COPY web/ ./
 RUN npm run typecheck && npm test && npm run build && npm run check:shell
+
+# Desktop app: typecheck (renderer and main), unit tests, production build and
+# the hardening check. The Electron binary is not needed to build or test.
+FROM node:24-bookworm-slim AS desktop
+ENV ELECTRON_SKIP_BINARY_DOWNLOAD=1
+WORKDIR /src/desktop
+COPY desktop/package.json desktop/package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY desktop/ ./
+RUN npm run check && npm test && npm run build
 
 # Live smoke: cmod serving the built app; pages, assets, 404s and the API.
 FROM base AS cmod-web-smoke

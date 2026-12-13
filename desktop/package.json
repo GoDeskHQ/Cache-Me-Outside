@@ -1,0 +1,25 @@
+{
+  "name": "cache-me-outside-desktop",
+  "productName": "Cache Me Outside",
+  "private": true,
+  "version": "0.3.0",
+  "description": "Cache Me Outside desktop: control plane console and Redis-compatible Studio",
+  "license": "Apache-2.0",
+  "author": "GoDesk",
+  "main": "dist/app/main/main.js",
+  "scripts": {
+    "check": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.main.json --noEmit",
+    "test": "vitest run",
+    "build": "vite build && tsc -p tsconfig.main.json && node scripts/verify-build.mjs",
+    "start": "electron .",
+    "dist": "electron-builder --config electron-builder.yml"
+  },
+  "devDependencies": {
+    "@types/node": "26.6.12",
+    "electron": "45.7.0",
+    "electron-builder": "26.18.0",
+    "typescript": "7.0.2",
+    "vite": "8.4.2",
+    "vitest": "5.1.2"
+  }
+}

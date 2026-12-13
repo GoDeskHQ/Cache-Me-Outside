@@ -89,3 +89,10 @@ Build and check locally:
 `npm run check:shell` fails the build when the bundle is missing, unbuilt, or
 does not render the landing, login and 404 pages. The production image is
 `deploy/cmod/Dockerfile`.
+
+## CLI, hosting, node agent and desktop app
+
+See [cli-desktop.md](cli-desktop.md) for the `cmo` CLI, `cmo host` single-server
+hosting, `cmo-agent` (desired state from `GET /api/nodes/desired`, observed
+health and metrics to `POST /api/nodes/report`), GitGoat self-update and the
+Electron desktop app.

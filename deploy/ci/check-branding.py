@@ -9,7 +9,8 @@ and its upstream file and identifier names for compatibility.
 
 It also keeps the image inventory closed. Only two kinds of image file may be
 committed: the site placeholder favicon, and the official Cache Me Outside
-brand kit files the web app ships, listed one by one in BRAND_ASSETS. Any other
+brand kit files the web and desktop apps ship, listed one by one in BRAND_ASSETS
+and DESKTOP_ASSETS. Any other
 image (an outside logo, a badge, a screenshot) fails the check.
 """
 import os
@@ -33,19 +34,23 @@ BRAND_ASSETS = {
         "brand/cmo-404-static-light-600w.png", "brand/cmo-404-static-dark-600w.png",
     )
 }
-IMAGE_ALLOWLIST = {"site/static/favicon.svg"} | BRAND_ASSETS
+# Official brand kit desktop icons packaged with the Electron app.
+DESKTOP_ASSETS = {"desktop/build/" + name for name in ("icon.ico", "icon.icns", "icon.png")} | {
+    "desktop/build/icons/%dx%d.png" % (n, n) for n in (16, 24, 32, 48, 64, 128, 256, 512, 1024)
+} | {"desktop/src/renderer/public/logo.png"}
+IMAGE_ALLOWLIST = {"site/static/favicon.svg"} | BRAND_ASSETS | DESKTOP_ASSETS
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp", ".bmp", ".avif")
 
 SCAN_PREFIXES = (
     "README.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md", "AGENTS.md",
     "DEVELOPMENT_GUIDE.md", "00-RELEASENOTES", "Dockerfile", "valkey.conf", "sentinel.conf",
     "docs/", "design-docs/", "site/", "deploy/", "packaging/", "sdk/", "terraform/",
-    ".github/", "cmake/", "web/",
+    ".github/", "cmake/", "web/", "desktop/",
 )
 # Files that explain this check or hold the rules themselves.
 SKIP = {"deploy/ci/check-branding.py", "docs/PLAN-2026-12.md", "Dockerfile.modules"}
 # Competitor research is allowed to name and link products it compares against.
-SKIP_PREFIXES = ("docs/cache-me-outside/rea-feature-plan.md", "docs/research/", "web/package-lock.json")
+SKIP_PREFIXES = ("docs/cache-me-outside/rea-feature-plan.md", "docs/research/", "web/package-lock.json", "desktop/package-lock.json")
 
 FORBIDDEN = [
     (re.compile(r"shields\.io|img\.shields|badge\.svg|codecov\.io|coveralls\.io|scorecard\.dev|bestpractices\.(dev|coreinfrastructure)", re.I), "third-party badge"),
@@ -87,4 +92,4 @@ if problems:
     print("\n".join(problems))
     print("%d branding problem(s)" % len(problems))
     sys.exit(1)
-print("branding ok: %d tracked files, images limited to the placeholder favicon and %d brand kit files" % (len(files), len(BRAND_ASSETS)))
+print("branding ok: %d tracked files, images limited to the placeholder favicon and %d brand kit files" % (len(files), len(BRAND_ASSETS) + len(DESKTOP_ASSETS)))

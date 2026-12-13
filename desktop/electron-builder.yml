@@ -1,0 +1,34 @@
+appId: io.godesk.cachemeoutside
+productName: Cache Me Outside
+copyright: Copyright GoDesk
+directories:
+  output: release
+  buildResources: build
+files:
+  - dist/**
+  - package.json
+asar: true
+linux:
+  target: [AppImage, deb]
+  category: Development
+  icon: build/icons
+  maintainer: GoDesk <admin@godesk.io>
+  desktop:
+    entry:
+      Name: Cache Me Outside
+      Comment: Cache Me Outside control plane and Studio
+deb:
+  packageCategory: devel
+win:
+  target: [nsis]
+  icon: build/icon.ico
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+mac:
+  target: [dmg]
+  icon: build/icon.icns
+  category: public.app-category.developer-tools
+  hardenedRuntime: true
+publish: null

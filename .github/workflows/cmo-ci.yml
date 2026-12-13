@@ -129,7 +129,7 @@ jobs:
         run: docker build -f deploy/ci/Dockerfile.server --target tcl -t cmo-ci-tcl .
 
   cmod:
-    name: cmod control plane (vet, race tests, build)
+    name: Go - cmod, cmo CLI, cmo-agent (vet, race tests, build)
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -155,6 +155,17 @@ jobs:
 
       - name: Production image (API and web app in one container)
         run: docker build -f deploy/cmod/Dockerfile -t cmo-ci-cmod-image .
+
+  desktop:
+    name: Desktop app (typecheck, tests, build, hardening)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Typecheck, unit tests, build and hardening check
+        run: docker build -f deploy/ci/Dockerfile.server --target desktop -t cmo-ci-desktop .
 
   image:
     name: Image build and hardened smoke

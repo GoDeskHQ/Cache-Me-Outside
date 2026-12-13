@@ -125,6 +125,8 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("DELETE /api/instances/{id}/keys/{kid}", s.authed(s.deleteKey))
 
 	m.HandleFunc("POST /api/nodes/heartbeat", s.heartbeat)
+	m.HandleFunc("GET /api/nodes/desired", s.desired)
+	m.HandleFunc("POST /api/nodes/report", s.report)
 
 	m.HandleFunc("POST /api/billing/coupon/preview", s.authed(s.couponPreview))
 

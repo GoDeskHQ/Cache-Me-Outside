@@ -1,7 +1,12 @@
-"""Update the integration directory from a published GitHub release.
+"""Update the integration directory from a published GitGoat release.
 
   python3 integration/updater.py --check
   python3 integration/updater.py --apply
+
+Releases come from the GitGoat Releases API (CMO_RELEASE_BASE_URL, default
+https://gitgoat.io, repo CMO_RELEASE_REPO). --apply only runs when
+SELF_UPDATE_ENABLED=true. After writing, the new files are verified (manifest
+version, Python files compile); on failure the previous files are restored.
 
 A release tag looks like cmo-integration-v1.2.3 and carries
 cache-me-outside-integration.tar.gz plus SHA256SUMS. The archive is applied
@@ -19,8 +24,18 @@ from urllib.parse import urlsplit
 HERE = os.path.dirname(os.path.abspath(__file__))
 ASSET = "cache-me-outside-integration.tar.gz"
 ALLOW = {"manifest.json", "cache_me_outside.py", "cache-me-outside.js", "sidecar.py", "updater.py"}
-HOSTS = ("api.github.com", "github.com", "objects.githubusercontent.com", "release-assets.githubusercontent.com")
-DEFAULT_API = "https://api.github.com/repos/GoDeskio/Cache-Me-Outside/releases?per_page=20"
+DEFAULT_BASE = "https://gitgoat.io"
+DEFAULT_REPO = "Godeskadmin/Cache-Me-Outside"
+HOSTS = ("gitgoat.io",)
+
+
+def api_url(base=None, repo=None):
+    base = (base or os.environ.get("CMO_RELEASE_BASE_URL") or DEFAULT_BASE).rstrip("/")
+    repo = repo or os.environ.get("CMO_RELEASE_REPO") or DEFAULT_REPO
+    return "%s/api/v1/repos/%s/releases?limit=20" % (base, repo)
+
+
+DEFAULT_API = api_url(DEFAULT_BASE, DEFAULT_REPO)
 
 
 def local_version(path=None):
@@ -42,7 +57,7 @@ def allow_for(api):
         got = urlsplit(url)
         if base.hostname in ("127.0.0.1", "localhost"):
             return got.scheme == base.scheme and got.netloc == base.netloc
-        return got.scheme == "https" and got.hostname in HOSTS
+        return got.scheme == "https" and base.scheme == "https" and got.hostname in HOSTS + (base.hostname,)
     return allow
 
 
@@ -122,6 +137,16 @@ def apply_files(files, dest):
         os.replace(tmp, target)
 
 
+def verify(dest, expected):
+    """Health check for freshly written files."""
+    if local_version(dest) != expected:
+        raise ValueError("manifest reports %s, expected %s" % (local_version(dest), expected))
+    for name in sorted(os.listdir(dest)):
+        if name.endswith(".py") and name in ALLOW:
+            with open(os.path.join(dest, name), "rb") as handle:
+                compile(handle.read(), name, "exec")
+
+
 def check(api=DEFAULT_API, dest=None):
     dest = dest or HERE
     current = semver(local_version(dest))
@@ -144,7 +169,7 @@ def check(api=DEFAULT_API, dest=None):
     }
 
 
-def apply(api=DEFAULT_API, dest=None):
+def apply(api=DEFAULT_API, dest=None, verifier=verify):
     dest = dest or HERE
     found = check(api, dest)
     if found["status"] != "update":
@@ -157,7 +182,22 @@ def apply(api=DEFAULT_API, dest=None):
     digest = hashlib.sha256(blob).hexdigest()
     if digest != checksum(_get(assets["SHA256SUMS"], allow).decode(), ASSET):
         raise ValueError("checksum did not match; nothing was written")
-    apply_files(unpack(blob), dest)
+    files = unpack(blob)
+    backup = {}
+    for name in files:
+        path = os.path.join(dest, name)
+        if os.path.isfile(path):
+            with open(path, "rb") as handle:
+                backup[name] = handle.read()
+    apply_files(files, dest)
+    try:
+        verifier(dest, found["remote"])
+    except Exception as exc:
+        apply_files(backup, dest)
+        for name in files:
+            if name not in backup:
+                os.remove(os.path.join(dest, name))
+        raise ValueError("new files failed verification (%s); previous files restored" % exc)
     found["status"] = "applied"
     found["version"] = local_version(dest)
     return found
@@ -169,11 +209,14 @@ def main(argv=None):
     ap = argparse.ArgumentParser(description="Cache Me Outside integration updater")
     ap.add_argument("--check", action="store_true")
     ap.add_argument("--apply", action="store_true")
-    ap.add_argument("--api", default=os.environ.get("CMO_RELEASE_API", DEFAULT_API))
+    ap.add_argument("--api", default=os.environ.get("CMO_RELEASE_API") or api_url())
     ap.add_argument("--dest", default=HERE)
     a = ap.parse_args(argv)
     if a.apply == a.check:
         ap.error("choose --check or --apply")
+    if a.apply and os.environ.get("SELF_UPDATE_ENABLED", "").lower() not in ("1", "true", "yes"):
+        print("SELF_UPDATE_ENABLED is not true; refusing to apply (use --check)", file=sys.stderr)
+        return 2
     try:
         result = apply(a.api, a.dest) if a.apply else check(a.api, a.dest)
     except ValueError as exc:

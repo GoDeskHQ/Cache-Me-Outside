@@ -112,6 +112,41 @@ class Updater(unittest.TestCase):
         with self.assertRaises(ValueError):
             updater.unpack(archive({"manifest.json": (link, b"")}))
 
+    def test_failed_verification_restores_previous_files(self):
+        with open(os.path.join(self.dest, "cache_me_outside.py"), "w") as handle:
+            handle.write("OLD = 1\n")
+
+        def broken(dest, expected):
+            raise RuntimeError("health check failed")
+        with self.assertRaises(ValueError):
+            updater.apply(self.api, self.dest, verifier=broken)
+        self.assertEqual(updater.local_version(self.dest), "1.0.0")
+        with open(os.path.join(self.dest, "cache_me_outside.py")) as handle:
+            self.assertEqual(handle.read(), "OLD = 1\n")
+
+    def test_apply_needs_self_update_enabled(self):
+        old = os.environ.pop("SELF_UPDATE_ENABLED", None)
+        try:
+            self.assertEqual(updater.main(["--apply", "--api", self.api, "--dest", self.dest]), 2)
+            self.assertEqual(updater.local_version(self.dest), "1.0.0")
+            os.environ["SELF_UPDATE_ENABLED"] = "true"
+            self.assertEqual(updater.main(["--apply", "--api", self.api, "--dest", self.dest]), 0)
+            self.assertEqual(updater.local_version(self.dest), "1.1.0")
+        finally:
+            os.environ.pop("SELF_UPDATE_ENABLED", None)
+            if old is not None:
+                os.environ["SELF_UPDATE_ENABLED"] = old
+
+    def test_gitgoat_is_the_default_release_source(self):
+        self.assertTrue(updater.DEFAULT_API.startswith("https://gitgoat.io/api/v1/repos/"))
+        allow = updater.allow_for(updater.DEFAULT_API)
+        self.assertTrue(allow("https://gitgoat.io/x/releases/download/a.tar.gz"))
+        self.assertFalse(allow("https://github.com/x"))
+        self.assertFalse(allow("http://gitgoat.io/x"))
+        custom = updater.allow_for(updater.api_url("https://releases.example", "acme/cmo"))
+        self.assertTrue(custom("https://releases.example/a"))
+        self.assertFalse(updater.allow_for("http://releases.example/api")("http://releases.example/a"))
+
     def test_no_release_is_not_a_failure(self):
         Release.releases = []
         found = updater.check(self.api, self.dest)

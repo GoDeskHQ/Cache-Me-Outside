@@ -43,9 +43,11 @@ func run(cmd string, log *slog.Logger) error {
 	case "version":
 		fmt.Println(version)
 		return nil
+	case "healthcheck":
+		return healthcheck()
 	case "serve", "migrate":
 	default:
-		return fmt.Errorf("unknown command %q (serve, migrate, version)", cmd)
+		return fmt.Errorf("unknown command %q (serve, migrate, healthcheck, version)", cmd)
 	}
 	cfg, err := config.FromEnv()
 	if err != nil {
@@ -108,4 +110,22 @@ func run(cmd string, log *slog.Logger) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()
 	return srv.Shutdown(shutdownCtx)
+}
+
+// healthcheck is the container health probe: distroless images have no curl.
+func healthcheck() error {
+	addr := os.Getenv("CMO_HEALTH_URL")
+	if addr == "" {
+		addr = "http://127.0.0.1:8080/api/health"
+	}
+	c := &http.Client{Timeout: 4 * time.Second}
+	resp, err := c.Get(addr)
+	if err != nil {
+		return err
+	}
+	resp.Body.Close()
+	if resp.StatusCode != http.StatusOK {
+		return fmt.Errorf("health returned HTTP %d", resp.StatusCode)
+	}
+	return nil
 }

@@ -558,3 +558,30 @@ func TestRateLimit(t *testing.T) {
 	}
 	c.do("POST", "/api/auth/login", map[string]any{"email": "x@cache.example", "password": pw}).want(t, 429)
 }
+
+func TestNodeDesiredAndReport(t *testing.T) {
+	e := newEnv(t, nil)
+	u := e.user("agent@cache.example")
+	id := u.do("POST", "/api/instances", map[string]any{"name": "live", "encrypted": true}).want(t, 201).m["id"].(string)
+	n := e.client()
+	n.do("GET", "/api/nodes/desired", nil).want(t, 401)
+	n.bearer = "node-secret"
+	d := n.do("GET", "/api/nodes/desired", nil).want(t, 200)
+	inst := d.m["instances"].([]any)[0].(map[string]any)
+	if inst["id"] != id || inst["encryption_key_ref"] != "ref-1" || inst["status"] != "running" {
+		t.Fatalf("desired: %s", d.raw)
+	}
+	n.do("POST", "/api/nodes/report", map[string]any{"node": "node-a", "instances": []map[string]any{{"instance_id": id, "status": "bogus"}}}).want(t, 400)
+	r := n.do("POST", "/api/nodes/report", map[string]any{"node": "node-a", "instances": []map[string]any{
+		{"instance_id": id, "status": "running", "used_memory_bytes": 1048576, "max_memory_bytes": 268435456, "keys": 42, "ops_per_sec": 12.5, "hit_ratio": 0.9, "connected_clients": 3},
+		{"instance_id": "unknown", "status": "running"},
+	}}).want(t, 200)
+	if r.m["accepted"] != float64(1) {
+		t.Fatalf("report: %s", r.raw)
+	}
+	m := u.do("GET", "/api/instances/"+id+"/metrics", nil).want(t, 200)
+	if m.m["source"] != "agent" || m.m["keys"] != float64(42) {
+		t.Fatalf("metrics: %s", m.raw)
+	}
+	e.user("other2@cache.example").do("GET", "/api/instances/"+id+"/metrics", nil).want(t, 404)
+}

@@ -43,6 +43,9 @@ var migrations = []migration{
 		"CREATE TABLE instance_acl_users (id TEXT PRIMARY KEY, instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE, username TEXT NOT NULL, password_hash TEXT NOT NULL, rules TEXT NOT NULL, created_at BIGINT NOT NULL, UNIQUE(instance_id, username))",
 		"CREATE TABLE instance_keys (id TEXT PRIMARY KEY, instance_id TEXT NOT NULL REFERENCES instances(id) ON DELETE CASCADE, scope TEXT NOT NULL, prefix TEXT NOT NULL DEFAULT '', secret_sha256 TEXT NOT NULL, expires_at BIGINT NOT NULL DEFAULT 0, created_at BIGINT NOT NULL)",
 	}},
+	{5, "observed instance state", []string{
+		"CREATE TABLE instance_observed (instance_id TEXT PRIMARY KEY REFERENCES instances(id) ON DELETE CASCADE, node TEXT NOT NULL, status TEXT NOT NULL, used_memory_bytes BIGINT NOT NULL DEFAULT 0, max_memory_bytes BIGINT NOT NULL DEFAULT 0, keys_count BIGINT NOT NULL DEFAULT 0, ops_per_sec DOUBLE PRECISION NOT NULL DEFAULT 0, hit_ratio DOUBLE PRECISION NOT NULL DEFAULT 0, connected_clients BIGINT NOT NULL DEFAULT 0, updated_at BIGINT NOT NULL)",
+	}},
 }
 
 // Migrate applies every pending migration, each in its own transaction.

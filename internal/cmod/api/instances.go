@@ -212,6 +212,11 @@ func (s *Server) instanceMetrics(w http.ResponseWriter, r *http.Request) {
 	if i == nil {
 		return
 	}
+	if o, err := s.DB.ObservedFor(r.Context(), i.ID); err == nil && time.Now().Unix()-o.UpdatedAt < 300 {
+		writeJSON(w, http.StatusOK, map[string]any{"source": "agent", "status": o.Status, "used_memory_bytes": o.UsedMemoryBytes, "max_memory_bytes": o.MaxMemoryBytes,
+			"keys": o.Keys, "ops_per_sec": o.OpsPerSec, "hit_ratio": o.HitRatio, "connected_clients": o.ConnectedClients, "updated_at": o.UpdatedAt})
+		return
+	}
 	m, err := s.Prov.Metrics(r.Context(), i)
 	if err != nil {
 		writeErr(w, http.StatusBadGateway, "metrics unavailable")

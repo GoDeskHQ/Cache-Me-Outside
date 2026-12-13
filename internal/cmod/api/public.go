@@ -149,13 +149,7 @@ func (s *Server) analyticsEvent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
-	if s.Cfg.NodeToken == "" {
-		writeErr(w, http.StatusNotFound, "not found")
-		return
-	}
-	tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
-	if !auth.Equal(auth.Hash(tok), auth.Hash(s.Cfg.NodeToken)) {
-		writeErr(w, http.StatusUnauthorized, "authentication required")
+	if !s.nodeAuth(w, r) {
 		return
 	}
 	var in struct {
@@ -175,4 +169,62 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	w.WriteHeader(http.StatusNoContent)
+}
+
+// nodeAuth checks the shared node token (constant time). Node endpoints are
+// off (404) until CMO_NODE_TOKEN is set.
+func (s *Server) nodeAuth(w http.ResponseWriter, r *http.Request) bool {
+	if s.Cfg.NodeToken == "" {
+		writeErr(w, http.StatusNotFound, "not found")
+		return false
+	}
+	tok, _ := strings.CutPrefix(r.Header.Get("Authorization"), "Bearer ")
+	if !auth.Equal(auth.Hash(tok), auth.Hash(s.Cfg.NodeToken)) {
+		writeErr(w, http.StatusUnauthorized, "authentication required")
+		return false
+	}
+	return true
+}
+
+// desired lists every instance's desired state for the node agents.
+func (s *Server) desired(w http.ResponseWriter, r *http.Request) {
+	if !s.nodeAuth(w, r) {
+		return
+	}
+	is, err := s.DB.DesiredInstances(r.Context())
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"instances": is, "encryption_provider": s.Enc.Name()})
+}
+
+// report stores live state and metrics observed by a node agent.
+func (s *Server) report(w http.ResponseWriter, r *http.Request) {
+	if !s.nodeAuth(w, r) {
+		return
+	}
+	var in struct {
+		Node      string           `json:"node"`
+		Instances []store.Observed `json:"instances"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if !nameRe.MatchString(in.Node) || len(in.Instances) > 10000 {
+		writeErr(w, http.StatusBadRequest, "invalid report")
+		return
+	}
+	for _, o := range in.Instances {
+		if o.Status != "running" && o.Status != "stopped" && o.Status != "error" {
+			writeErr(w, http.StatusBadRequest, "invalid instance status")
+			return
+		}
+	}
+	n, err := s.DB.ReportObserved(r.Context(), in.Node, in.Instances)
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]int{"accepted": n})
 }
