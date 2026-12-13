@@ -236,3 +236,12 @@ func (d *DB) CheckEmailCode(ctx context.Context, id, userID, purpose string, mat
 }
 
 func lowerKey(s string) string { return strings.ToLower(strings.TrimSpace(s)) }
+
+// SetPassword replaces a user's password hash and ends all of their sessions.
+func (d *DB) SetPassword(ctx context.Context, userID, hash string) error {
+	if _, err := d.exec(ctx, "UPDATE users SET password_hash = ? WHERE id = ?", hash, userID); err != nil {
+		return err
+	}
+	_, err := d.exec(ctx, "DELETE FROM sessions WHERE user_id = ?", userID)
+	return err
+}

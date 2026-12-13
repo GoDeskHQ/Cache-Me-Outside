@@ -87,3 +87,30 @@ func (s *Server) listAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"entries": es})
 }
+
+// myActivity lists the signed-in user's own audit events. It is scoped by the
+// session user on the server; no query parameter can widen it, and IP and
+// free-form detail are not returned.
+func (s *Server) myActivity(w http.ResponseWriter, r *http.Request) {
+	u := userFrom(r)
+	q := r.URL.Query()
+	limit, _ := strconv.Atoi(q.Get("limit"))
+	before, _ := strconv.ParseInt(q.Get("before"), 10, 64)
+	es, err := s.DB.ListAudit(r.Context(), store.AuditFilter{Owner: u, Action: q.Get("action"), Before: before, Limit: limit})
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	type entry struct {
+		ID     string `json:"id"`
+		At     int64  `json:"at"`
+		Action string `json:"action"`
+		Target string `json:"target,omitempty"`
+		Result string `json:"result"`
+	}
+	out := make([]entry, 0, len(es))
+	for _, e := range es {
+		out = append(out, entry{e.ID, e.At, e.Action, e.Target, e.Result})
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"entries": out})
+}

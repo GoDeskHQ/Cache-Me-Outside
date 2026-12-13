@@ -178,6 +178,7 @@ export function Ops() {
           </section>
         </div>
         <SystemMetrics />
+        <UsersList />
       </>}
     </>
   );
@@ -287,6 +288,29 @@ function SystemMetrics() {
         {data.top_routes.map((r) => <li key={r.route}><code>{r.route}</code><span>{r.count.toLocaleString("en-US")} req · {r.avg_ms.toFixed(1)} ms avg</span></li>)}
         {data.top_routes.length === 0 && <li className="empty">No requests recorded since start.</li>}
       </ul>
+    </section>
+  );
+}
+
+type AdminUser = { id: string; email: string; role: string; email_verified: boolean; two_factor_enabled: boolean; disabled: boolean; created_at: number };
+
+function UsersList() {
+  const { data, error } = useApi<{ users: AdminUser[] }>("/api/admin/users");
+  const [q, setQ] = useState("");
+  const rows = (data?.users ?? []).filter((u) => !q || u.email.includes(q.toLowerCase()));
+  return (
+    <section className="surface form">
+      <div className="row row--between"><h2>Users</h2><input aria-label="Filter users by email" placeholder="filter by email" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+      {error && <Notice kind="error">{error}</Notice>}
+      <div className="table" role="table" aria-label="Users">
+        <div className="tr th" role="row"><span>Email</span><span>Role</span><span>Verified</span><span>2FA</span><span>Status</span><span>Joined</span></div>
+        {rows.map((u) => (
+          <div className="tr" role="row" key={u.id}>
+            <span>{u.email}</span><span>{u.role}</span><span>{u.email_verified ? "yes" : "no"}</span><span>{u.two_factor_enabled ? "on" : "off"}</span>
+            <span><span className={"pill pill--" + (u.disabled ? "stopped" : "running")}>{u.disabled ? "disabled" : "active"}</span></span><span>{date(u.created_at)}</span>
+          </div>))}
+        {data && rows.length === 0 && <p className="empty">No users match.</p>}
+      </div>
     </section>
   );
 }

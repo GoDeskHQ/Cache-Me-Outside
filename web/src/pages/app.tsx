@@ -319,7 +319,9 @@ function Copy({ text, label = "Copy" }: { text: string; label?: string }) {
 
 export function Connect({ base, users }: { base: string; users: string[] }) {
   const [user, setUser] = useState("");
-  const info = useApi<ConnectInfo>(base + "/connect" + (user ? "?user=" + encodeURIComponent(user) : ""));
+  const sel = user && users.includes(user) ? user : "";
+  // The users list is part of the path, so adding or removing an ACL user refetches.
+  const info = useApi<ConnectInfo>(base + "/connect?v=" + encodeURIComponent(users.join(",")) + (sel ? "&user=" + encodeURIComponent(sel) : ""));
   const [tab, setTab] = useState("redis-cli");
   const d = info.data;
   const s = d?.snippets.find((x) => x.client === tab) ?? d?.snippets[0];
@@ -327,7 +329,7 @@ export function Connect({ base, users }: { base: string; users: string[] }) {
     <section className="surface form connect">
       <div className="row row--between">
         <h2>Connect</h2>
-        {users.length > 0 && <label className="row fine">ACL user <select aria-label="ACL user" value={user} onChange={(e) => setUser(e.target.value)}><option value="">{users[0]}</option>{users.slice(1).map((u) => <option key={u}>{u}</option>)}<option value="default">default</option></select></label>}
+        {users.length > 0 && <label className="row fine">ACL user <select aria-label="ACL user" value={sel} onChange={(e) => setUser(e.target.value)}><option value="">{users[0]}</option>{users.slice(1).map((u) => <option key={u}>{u}</option>)}<option value="default">default</option></select></label>}
       </div>
       {info.error && <Notice kind="error">{info.error}</Notice>}
       {d && s && <>
@@ -367,5 +369,56 @@ export function Snapshots({ base, running }: { base: string; running: boolean })
         {list.data?.snapshots.length === 0 && <li className="empty">No snapshots yet.</li>}
       </ul>
     </section>
+  );
+}
+
+type Activity = { id: string; at: number; action: string; target?: string; result: string };
+const ACTIVITY_GROUPS: [string, string][] = [["", "All"], ["auth.", "Sign-in"], ["instance.", "Instances"], ["memory.", "Memory"], ["account.", "Account"], ["billing.", "Billing"]];
+const ACTIVITY_PAGE = 50;
+
+export function Activity() {
+  const [action, setAction] = useState("");
+  const [rows, setRows] = useState<Activity[]>([]);
+  const [more, setMore] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState("");
+  async function load(reset: boolean) {
+    setBusy(true); setErr("");
+    try {
+      const p = new URLSearchParams({ limit: String(ACTIVITY_PAGE) });
+      if (action) p.set("action", action);
+      if (!reset && rows.length) p.set("before", String(rows[rows.length - 1].at));
+      const r = await api<{ entries: Activity[] }>("GET", "/api/account/activity?" + p.toString());
+      const seen = new Set(rows.map((x) => x.id));
+      const next = reset ? r.entries : [...rows, ...r.entries.filter((x) => !seen.has(x.id))];
+      setMore(r.entries.length === ACTIVITY_PAGE && next.length > (reset ? 0 : rows.length));
+      setRows(next);
+    } catch (x) { setErr(errText(x)); } finally { setBusy(false); }
+  }
+  useEffect(() => { void load(true); }, [action]); // eslint-disable-line react-hooks/exhaustive-deps
+  return (
+    <>
+      <header className="dash__head"><div><h1>Activity</h1><p className="muted">Sign-ins and changes made on your account, newest first. Only you can see this. Secrets are never recorded.</p></div></header>
+      <nav className="pipeline" aria-label="Filter activity">
+        {ACTIVITY_GROUPS.map(([p, label]) => <button key={label} className={action === p ? "on" : ""} onClick={() => setAction(p)}>{label}</button>)}
+      </nav>
+      {err && <Notice kind="error">{err}</Notice>}
+      <div className="table surface" role="table" aria-label="Your activity">
+        <div className="tr th" role="row"><span>When</span><span>Action</span><span>Target</span><span>Result</span></div>
+        {!busy && rows.length === 0 && <p className="empty">No activity in this view yet.</p>}
+        {rows.map((e) => (
+          <div key={e.id} className="tr" role="row">
+            <span className="mono">{new Date(e.at * 1000).toLocaleString()}</span>
+            <span><code>{e.action}</code></span>
+            <span className="mono clip">{e.target || "—"}</span>
+            <span><span className={"pill pill--" + (e.result === "ok" ? "running" : "stopped")}>{e.result}</span></span>
+          </div>
+        ))}
+      </div>
+      <div className="row row--center">
+        {more && <button className="btn" disabled={busy} onClick={() => load(false)}>{busy ? "Loading…" : "Load older"}</button>}
+        {!more && rows.length > 0 && <span className="fine">End of your activity for this view.</span>}
+      </div>
+    </>
   );
 }

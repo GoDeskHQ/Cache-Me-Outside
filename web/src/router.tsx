@@ -32,7 +32,7 @@ export function Link({ to, children, className }: { to: string; children: ReactN
 
 /** Routes the server also knows (others get a real 404 status). */
 export const PUBLIC_ROUTES = ["/", "/pricing", "/contact", "/privacy", "/terms", "/security"];
-export const AUTH_ROUTES = ["/login", "/register", "/verify"];
+export const AUTH_ROUTES = ["/login", "/register", "/verify", "/forgot"];
 
 export function matchRoute(path: string): { name: string; param?: string } {
   const p = path.replace(/\/+$/, "") || "/";
@@ -40,7 +40,7 @@ export function matchRoute(path: string): { name: string; param?: string } {
   if (p === "/app") return { name: "/app" };
   const inst = p.match(/^\/app\/instances\/([a-f0-9]{32})$/);
   if (inst) return { name: "/app/instance", param: inst[1] };
-  if (["/app/billing", "/app/account", "/app/memory", "/app/monitoring"].includes(p)) return { name: p };
+  if (["/app/billing", "/app/account", "/app/memory", "/app/monitoring", "/app/activity"].includes(p)) return { name: p };
   if (p === "/admin" || ["/admin/heatmap", "/admin/crm", "/admin/coupons", "/admin/ops", "/admin/audit"].includes(p)) return { name: p === "/admin" ? "/admin/ops" : p };
   return { name: "404" };
 }

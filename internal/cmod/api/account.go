@@ -327,3 +327,54 @@ func (s *Server) deleteToken(w http.ResponseWriter, r *http.Request) {
 	}
 	w.WriteHeader(http.StatusNoContent)
 }
+
+// forgotPassword emails a reset code to a verified account. The answer is the
+// same for unknown emails so it cannot be used to discover accounts.
+func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email string `json:"email"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if u, err := s.DB.UserByEmail(r.Context(), config.NormalizeEmail(in.Email)); err == nil && u.EmailVerified && !u.Disabled {
+		_, _ = s.sendCode(r, u, "reset", "Reset your Cache Me Outside password")
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}
+
+// resetPassword sets a new password with an emailed code and signs the
+// account out everywhere.
+func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Email    string `json:"email"`
+		Code     string `json:"code"`
+		Password string `json:"password"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	if err := auth.CheckPassword(in.Password); err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	u, err := s.DB.UserByEmail(r.Context(), config.NormalizeEmail(in.Email))
+	if err == nil {
+		_, err = s.DB.CheckEmailCode(r.Context(), "", u.ID, "reset", func(h string) bool { return auth.Equal(h, auth.Hash(strings.TrimSpace(in.Code))) })
+	}
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, "invalid or expired code")
+		return
+	}
+	hash, err := auth.HashPassword(in.Password)
+	if err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	if err := s.DB.SetPassword(r.Context(), u.ID, hash); err != nil {
+		s.storeErr(w, err)
+		return
+	}
+	s.record(r, u, u.Email, "auth.password_reset", u.ID, "ok", nil)
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true})
+}

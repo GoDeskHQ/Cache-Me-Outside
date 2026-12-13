@@ -55,6 +55,7 @@ export function Login() {
         <Field label="Email"><input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
         <Field label="Password"><input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
         <button className="btn btn--primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+        <Link to="/forgot" className="link">Forgot your password?</Link>
       </form>
     </AuthCard>
   );
@@ -125,6 +126,52 @@ export function Verify() {
         <Field label="Verification code"><input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required className="code" value={code} onChange={(e) => setCode(e.target.value)} /></Field>
         <button className="btn btn--primary">Verify email</button>
         <button type="button" className="link" onClick={resend} disabled={!email}>Send a new code</button>
+      </form>
+    </AuthCard>
+  );
+}
+
+export function Forgot() {
+  const { go } = useRoute();
+  const [email, setEmail] = useState("");
+  const [sent, setSent] = useState(false);
+  const [code, setCode] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  async function request(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    try { await api("POST", "/api/auth/password/forgot", { email }); setSent(true); }
+    catch (err) { setError(errText(err)); } finally { setBusy(false); }
+  }
+  async function reset(e: FormEvent) {
+    e.preventDefault(); setBusy(true); setError("");
+    try { await api("POST", "/api/auth/password/reset", { email, code: code.trim(), password }); setDone(true); }
+    catch (err) { setError(errText(err)); } finally { setBusy(false); }
+  }
+  if (done) return (
+    <AuthCard title="Password changed" sub="You were signed out everywhere. Sign in with your new password.">
+      <button className="btn btn--primary" onClick={() => go("/login")}>Sign in</button>
+    </AuthCard>
+  );
+  if (sent) return (
+    <AuthCard title="Check your email" sub={<>If <strong>{email}</strong> has an account, we sent it a six-digit reset code. It expires in 10 minutes.</>}>
+      <form onSubmit={reset} className="stack">
+        {error && <Notice kind="error">{error}</Notice>}
+        <Field label="Reset code"><input inputMode="numeric" autoComplete="one-time-code" pattern="[0-9]{6}" maxLength={6} required value={code} onChange={(e) => setCode(e.target.value)} className="code" autoFocus /></Field>
+        <Field label="New password" hint="At least 12 characters."><input type="password" required minLength={12} autoComplete="new-password" value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
+        <button className="btn btn--primary" disabled={busy}>{busy ? "Saving…" : "Set new password"}</button>
+        <button type="button" className="link" onClick={() => { setSent(false); setCode(""); }}>Use a different email</button>
+      </form>
+    </AuthCard>
+  );
+  return (
+    <AuthCard title="Reset your password" sub={<>Remembered it? <Link to="/login">Sign in</Link></>}>
+      <form onSubmit={request} className="stack">
+        {error && <Notice kind="error">{error}</Notice>}
+        <Field label="Email"><input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></Field>
+        <button className="btn btn--primary" disabled={busy}>{busy ? "Sending…" : "Email me a reset code"}</button>
       </form>
     </AuthCard>
   );

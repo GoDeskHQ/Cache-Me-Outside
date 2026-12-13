@@ -76,6 +76,8 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/auth/resend-verification", s.limit(s.resendVerification))
 	m.HandleFunc("POST /api/auth/login", s.limit(s.login))
 	m.HandleFunc("POST /api/auth/login/2fa", s.limit(s.login2FA))
+	m.HandleFunc("POST /api/auth/password/forgot", s.limit(s.forgotPassword))
+	m.HandleFunc("POST /api/auth/password/reset", s.limit(s.resetPassword))
 	m.HandleFunc("POST /api/auth/logout", s.logout)
 
 	m.HandleFunc("GET /api/account", s.authed(s.me))
@@ -86,6 +88,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/account/tokens", s.authed(s.listTokens))
 	m.HandleFunc("POST /api/account/tokens", s.authed(s.audited("account.token_create", s.createToken)))
 	m.HandleFunc("DELETE /api/account/tokens/{id}", s.authed(s.audited("account.token_revoke", s.deleteToken)))
+	m.HandleFunc("GET /api/account/activity", s.authed(s.myActivity))
 	m.HandleFunc("GET /api/user/subscriptions", s.authed(s.mySubscriptions))
 
 	m.HandleFunc("GET /api/billing/config", s.billingConfig)

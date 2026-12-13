@@ -42,7 +42,7 @@ func (s *Server) connectInfo(w http.ResponseWriter, r *http.Request) {
 			user = us[0].Username
 		}
 	}
-	if user != "" && !nameRe.MatchString(user) {
+	if user != "" && user != "default" && !aclUserRe.MatchString(user) {
 		writeErr(w, http.StatusBadRequest, "invalid username")
 		return
 	}

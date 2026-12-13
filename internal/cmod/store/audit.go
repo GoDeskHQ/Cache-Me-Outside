@@ -23,6 +23,7 @@ type AuditEntry struct {
 type AuditFilter struct {
 	Action string // exact action, or a prefix ending in "." (e.g. "auth.")
 	Actor  string // actor email
+	Owner  *User  // when set, only entries this user performed or that name their email
 	Before int64  // unix seconds; 0 = now
 	Limit  int
 }
@@ -68,6 +69,10 @@ func (d *DB) ListAudit(ctx context.Context, f AuditFilter) ([]AuditEntry, error)
 	if f.Actor != "" {
 		q += " AND actor_email = ?"
 		args = append(args, f.Actor)
+	}
+	if f.Owner != nil {
+		q += " AND (actor_id = ? OR actor_email = ?)"
+		args = append(args, f.Owner.ID, f.Owner.Email)
 	}
 	if f.Limit <= 0 || f.Limit > 500 {
 		f.Limit = 100

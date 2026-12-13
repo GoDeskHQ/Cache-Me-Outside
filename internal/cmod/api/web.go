@@ -21,8 +21,8 @@ const WebCSP = "default-src 'self'; script-src 'self' https://js.stripe.com http
 // real miss.
 var spaExact = map[string]bool{
 	"/": true, "/pricing": true, "/contact": true, "/privacy": true, "/terms": true, "/security": true,
-	"/login": true, "/register": true, "/verify": true,
-	"/app": true, "/app/billing": true, "/app/account": true, "/app/memory": true, "/app/monitoring": true,
+	"/login": true, "/register": true, "/verify": true, "/forgot": true,
+	"/app": true, "/app/billing": true, "/app/account": true, "/app/memory": true, "/app/monitoring": true, "/app/activity": true,
 	"/admin": true, "/admin/ops": true, "/admin/heatmap": true, "/admin/crm": true, "/admin/coupons": true, "/admin/audit": true,
 }
 

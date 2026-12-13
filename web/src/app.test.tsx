@@ -18,6 +18,7 @@ describe("routing", () => {
     expect(matchRoute("/pricing/").name).toBe("/pricing");
     expect(matchRoute("/admin").name).toBe("/admin/ops");
     expect(matchRoute("/admin/audit").name).toBe("/admin/audit");
+    expect(matchRoute("/app/activity").name).toBe("/app/activity");
     expect(matchRoute("/app/memory").name).toBe("/app/memory");
     expect(matchRoute("/app/instances/" + "a".repeat(32))).toEqual({ name: "/app/instance", param: "a".repeat(32) });
     expect(matchRoute("/app/instances/nope").name).toBe("404");
