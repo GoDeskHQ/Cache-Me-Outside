@@ -161,6 +161,14 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/instances/{id}/snapshots", s.authed(s.listSnapshots))
 	m.HandleFunc("POST /api/instances/{id}/snapshots", s.authed(s.audited("instance.snapshot", s.requestSnapshot)))
 
+	m.HandleFunc("POST /api/instances/{id}/compat", s.authed(s.compatCheck))
+	m.HandleFunc("POST /api/instances/{id}/migrate", s.authed(s.audited("instance.migrate", s.migrateInto)))
+	m.HandleFunc("GET /api/instances/{id}/data/keys", s.authed(s.dataKeys))
+	m.HandleFunc("GET /api/instances/{id}/data/key", s.authed(s.dataKey))
+	m.HandleFunc("PUT /api/instances/{id}/data/key", s.authed(s.audited("instance.data_set", s.putDataKey)))
+	m.HandleFunc("DELETE /api/instances/{id}/data/key", s.authed(s.audited("instance.data_delete", s.deleteDataKey)))
+	m.HandleFunc("GET /api/monitoring/overview", s.authed(s.monitoringOverview))
+	m.HandleFunc("GET /api/monitoring/grafana-dashboard", s.authed(s.grafanaDashboard))
 	m.HandleFunc("POST /api/billing/coupon/preview", s.authed(s.couponPreview))
 
 	m.HandleFunc("/", s.web)

@@ -7,6 +7,7 @@ import { Contact, Landing, Legal, NotFound, Pricing, Security } from "./pages/pu
 import { Login, Register, Verify } from "./pages/auth";
 import { Account, Billing, InstanceDetail, Instances } from "./pages/app";
 import { Memory } from "./pages/memory";
+import { Monitoring } from "./pages/monitoring";
 import { Audit, CRM, Coupons, Heatmap, Ops } from "./pages/admin";
 
 function ThemeToggle() {
@@ -57,7 +58,7 @@ function Console({ admin, children }: { admin?: boolean; children: React.ReactNo
             <Link to="/admin/ops">Platform</Link><Link to="/admin/heatmap">Heatmap</Link><Link to="/admin/crm">Leads</Link><Link to="/admin/coupons">Coupons</Link><Link to="/admin/audit">Audit log</Link>
             <p className="side__label">You</p><Link to="/app">Your console</Link>
           </> : <>
-            <Link to="/app">Instances</Link><Link to="/app/memory">Memory</Link><Link to="/app/billing">Billing</Link><Link to="/app/account">Account</Link>
+            <Link to="/app">Instances</Link><Link to="/app/memory">Memory</Link><Link to="/app/monitoring">Monitoring</Link><Link to="/app/billing">Billing</Link><Link to="/app/account">Account</Link>
             {me.is_admin && <><p className="side__label">Admin</p><Link to="/admin">Admin dashboard</Link></>}
           </>}
         </nav>
@@ -74,7 +75,7 @@ export function App() {
   useEffect(() => { pageview(path); if (typeof document !== "undefined") document.title = titleFor(r.name); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (r.name.startsWith("/app")) {
-    const page = r.name === "/app/instance" ? <InstanceDetail id={r.param!} /> : r.name === "/app/memory" ? <Memory /> : r.name === "/app/billing" ? <Billing /> : r.name === "/app/account" ? <Account /> : <Instances />;
+    const page = r.name === "/app/instance" ? <InstanceDetail id={r.param!} /> : r.name === "/app/memory" ? <Memory /> : r.name === "/app/monitoring" ? <Monitoring /> : r.name === "/app/billing" ? <Billing /> : r.name === "/app/account" ? <Account /> : <Instances />;
     return <Console>{page}</Console>;
   }
   if (r.name.startsWith("/admin")) {
@@ -89,6 +90,6 @@ export function App() {
 }
 
 function titleFor(name: string) {
-  const t: Record<string, string> = { "/": "Managed cache, kept on your desk", "/pricing": "Pricing", "/contact": "Contact", "/privacy": "Privacy", "/terms": "Terms", "/security": "Security", "/login": "Sign in", "/register": "Create account", "/verify": "Verify email", "404": "Page not found", "/admin/audit": "Audit log", "/app/memory": "Agent memory" };
+  const t: Record<string, string> = { "/": "Managed cache, kept on your desk", "/pricing": "Pricing", "/contact": "Contact", "/privacy": "Privacy", "/terms": "Terms", "/security": "Security", "/login": "Sign in", "/register": "Create account", "/verify": "Verify email", "404": "Page not found", "/admin/audit": "Audit log", "/app/memory": "Agent memory", "/app/monitoring": "Monitoring" };
   return (t[name] ?? "Console") + " · Cache Me Outside";
 }

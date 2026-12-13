@@ -15,6 +15,7 @@ RUN go mod download
 COPY cmd/cmod ./cmd/cmod
 COPY internal/cmod ./internal/cmod
 COPY internal/compat ./internal/compat
+COPY internal/migrate ./internal/migrate
 COPY internal/resp ./internal/resp
 ARG VERSION=dev
 RUN go build -trimpath -ldflags "-s -w -X main.version=$VERSION" -o /out/cmod ./cmd/cmod && mkdir -p /out/data

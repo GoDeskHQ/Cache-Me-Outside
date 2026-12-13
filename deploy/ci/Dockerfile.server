@@ -129,6 +129,7 @@ COPY cmd/cmod ./cmd/cmod
 COPY internal/cmod ./internal/cmod
 COPY internal/compat ./internal/compat
 COPY internal/resp ./internal/resp
+COPY internal/migrate ./internal/migrate
 COPY --from=web /src/web/dist /srv/web
 COPY deploy/ci/cmod-web-smoke.sh /usr/local/bin/cmod-web-smoke.sh
 COPY deploy/ci/exposure-check.py /usr/local/bin/exposure-check.py

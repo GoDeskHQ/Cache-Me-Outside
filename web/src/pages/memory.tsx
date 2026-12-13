@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import { api, date } from "../api";
 import { Field, Notice, Stat, errText, useApi } from "../components/ui";
 import { Shredder } from "../components/Shredder";
+import { MemoryTools } from "./memory-tools";
 
 export const KINDS = ["fact", "preference", "decision", "event", "note", "status", "context"] as const;
 type Bank = { id: string; name: string; retention_days: number; created_at: number };
@@ -93,6 +94,7 @@ function BankView({ bank }: { bank: string }) {
           </ul>
         </section>
       </div>
+      <MemoryTools bank={bank} onChange={() => { list.reload(); brief.reload(); }} />
     </>
   );
 }

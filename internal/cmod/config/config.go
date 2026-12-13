@@ -61,6 +61,9 @@ type Config struct {
 	InstanceHost string // may contain {name} or {id}; default: the public URL host
 	InstancePort int
 	InstanceTLS  bool
+	// MigrateAllowPrivate lets live migration read from loopback or private
+	// sources (local testing only; production refuses them).
+	MigrateAllowPrivate bool
 
 	MemoryKey string // CMO_MEMORY_KEY(_FILE): seals agent memories at rest
 }
@@ -123,6 +126,7 @@ func Load(env Getenv) (Config, error) {
 		InstanceHost:         get("CMO_INSTANCE_HOST", ""),
 		InstanceTLS:          get("CMO_INSTANCE_TLS", "true") != "false",
 		MemoryKey:            secret("CMO_MEMORY_KEY"),
+		MigrateAllowPrivate:  get("CMO_MIGRATE_ALLOW_PRIVATE", "false") == "true",
 	}
 	if _, err := fmt.Sscan(get("CMO_INSTANCE_PORT", "6379"), &c.InstancePort); err != nil || c.InstancePort < 1 || c.InstancePort > 65535 {
 		errs = append(errs, fmt.Errorf("CMO_INSTANCE_PORT must be 1-65535"))

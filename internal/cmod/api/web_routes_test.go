@@ -28,7 +28,7 @@ func TestEverySPARouteLoadsDirectly(t *testing.T) {
 	}
 	routes["/"] = true
 	routes["/app/instances/"+strings.Repeat("a", 32)] = true
-	for _, must := range []string{"/admin/audit", "/app/memory", "/app/billing", "/admin/ops"} {
+	for _, must := range []string{"/admin/audit", "/app/memory", "/app/monitoring", "/app/billing", "/admin/ops"} {
 		if !routes[must] {
 			t.Fatalf("route %s not found in the router source; the extraction is broken", must)
 		}

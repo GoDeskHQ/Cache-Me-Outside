@@ -5,6 +5,7 @@ import { useSession } from "../session";
 import { Field, Notice, Stat, errText, useApi } from "../components/ui";
 import { Shredder } from "../components/Shredder";
 import { PlanCards } from "./public";
+import { InstanceTools } from "./tools";
 
 const POLICIES = ["allkeys-lru", "allkeys-lfu", "allkeys-random", "volatile-lru", "volatile-lfu", "volatile-random", "volatile-ttl", "noeviction"];
 
@@ -125,6 +126,7 @@ export function InstanceDetail({ id }: { id: string }) {
         </form>
       </section>
       <Connect base={base} users={acl.data?.acl_users.map((u) => u.username) ?? []} />
+      <InstanceTools base={base} users={acl.data?.acl_users.map((u) => u.username) ?? []} />
       <Snapshots base={base} running={i.status === "running"} />
       <section className="surface form danger-zone">
         <h2>Delete instance</h2>
