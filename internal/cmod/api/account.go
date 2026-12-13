@@ -210,8 +210,12 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
-	u := userFrom(r)
-	writeJSON(w, http.StatusOK, map[string]any{"user": u, "is_admin": IsAdmin(u)})
+	p := r.Context().Value(ctxKey{}).(*principal)
+	out := map[string]any{"user": p.User, "is_admin": IsAdmin(p.User)}
+	if p.CSRF != "" {
+		out["csrf_token"] = p.CSRF // lets the web app resume a session after a reload
+	}
+	writeJSON(w, http.StatusOK, out)
 }
 
 func (s *Server) profile(w http.ResponseWriter, r *http.Request) {

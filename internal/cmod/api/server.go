@@ -40,6 +40,7 @@ type Server struct {
 	Enc     encryption.Provider
 	Prov    provision.Provisioner
 	Log     *slog.Logger
+	WebDir  string // built web app (web/dist); empty serves the API only
 	limiter *limiter
 }
 
@@ -125,7 +126,9 @@ func (s *Server) Handler() http.Handler {
 
 	m.HandleFunc("POST /api/nodes/heartbeat", s.heartbeat)
 
-	m.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) { writeErr(w, http.StatusNotFound, "not found") })
+	m.HandleFunc("POST /api/billing/coupon/preview", s.authed(s.couponPreview))
+
+	m.HandleFunc("/", s.web)
 	return s.recoverer(s.headers(m))
 }
 
@@ -236,6 +239,7 @@ type ctxKey struct{}
 type principal struct {
 	User *store.User
 	Via  string // "session" or "token"
+	CSRF string // session CSRF token (empty for bearer tokens)
 }
 
 func userFrom(r *http.Request) *store.User { return r.Context().Value(ctxKey{}).(*principal).User }
@@ -250,7 +254,7 @@ func (s *Server) resolve(r *http.Request) (*principal, string, error) {
 		if err != nil {
 			return nil, "", err
 		}
-		return &principal{u, "token"}, "", nil
+		return &principal{User: u, Via: "token"}, "", nil
 	}
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value == "" {
@@ -260,7 +264,7 @@ func (s *Server) resolve(r *http.Request) (*principal, string, error) {
 	if err != nil {
 		return nil, "", err
 	}
-	return &principal{u, "session"}, csrf, nil
+	return &principal{User: u, Via: "session"}, csrf, nil
 }
 
 func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
@@ -276,6 +280,7 @@ func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
 				return
 			}
 		}
+		p.CSRF = csrf
 		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))
 	}
 }

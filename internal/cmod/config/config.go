@@ -54,6 +54,8 @@ type Config struct {
 	SelfUpdateEnabled bool
 	ReleaseChannel    string
 	ReleaseVersion    string
+
+	WebDir string // directory with the built web app; empty disables it
 }
 
 // Getenv matches os.Getenv; tests pass a map lookup instead.
@@ -110,6 +112,7 @@ func Load(env Getenv) (Config, error) {
 		SelfUpdateEnabled:    get("SELF_UPDATE_ENABLED", "false") == "true",
 		ReleaseChannel:       get("CMO_RELEASE_CHANNEL", "stable"),
 		ReleaseVersion:       get("CMO_RELEASE_VERSION", ""),
+		WebDir:               get("CMO_WEB_DIR", ""),
 	}
 	for _, p := range Plans {
 		up := strings.ToUpper(p)

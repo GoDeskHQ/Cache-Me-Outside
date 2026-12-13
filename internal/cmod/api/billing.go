@@ -246,3 +246,20 @@ func (s *Server) mySubscriptions(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"subscriptions": subs})
 }
+
+// couponPreview lets the billing page show the discount before checkout. It
+// never redeems anything.
+func (s *Server) couponPreview(w http.ResponseWriter, r *http.Request) {
+	var in struct {
+		Code string `json:"code"`
+	}
+	if !decode(w, r, &in) {
+		return
+	}
+	c, err := s.DB.Coupon(r.Context(), strings.TrimSpace(in.Code))
+	if err != nil || !c.Usable() {
+		writeJSON(w, http.StatusOK, map[string]any{"valid": false, "percent_off": 0, "skips_payment": false})
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"valid": true, "code": c.Code, "percent_off": c.PercentOff, "skips_payment": c.PercentOff >= 100})
+}

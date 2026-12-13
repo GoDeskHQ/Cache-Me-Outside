@@ -139,6 +139,23 @@ jobs:
       - name: Go vet, unit and integration tests with -race, static build
         run: docker build -f deploy/ci/Dockerfile.server --target cmod -t cmo-ci-cmod .
 
+  web:
+    name: Web app (typecheck, tests, build, built-shell, live smoke)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Typecheck, unit tests, build and built-shell check
+        run: docker build -f deploy/ci/Dockerfile.server --target web -t cmo-ci-web .
+
+      - name: cmod serving the built app (live smoke)
+        run: docker build -f deploy/ci/Dockerfile.server --target cmod-web-smoke -t cmo-ci-web-smoke .
+
+      - name: Production image (API and web app in one container)
+        run: docker build -f deploy/cmod/Dockerfile -t cmo-ci-cmod-image .
+
   image:
     name: Image build and hardened smoke
     runs-on: ubuntu-latest

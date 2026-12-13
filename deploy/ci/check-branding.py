@@ -7,27 +7,45 @@ docs, site, deploy, packaging, workflows). Source code under src/, deps/,
 tests/ and utils/ is not scanned: it keeps its BSD-3-Clause copyright headers
 and its upstream file and identifier names for compatibility.
 
-It also keeps the image inventory closed: the only image file in the tree is
-the placeholder favicon until a real logo package is committed.
+It also keeps the image inventory closed. Only two kinds of image file may be
+committed: the site placeholder favicon, and the official Cache Me Outside
+brand kit files the web app ships, listed one by one in BRAND_ASSETS. Any other
+image (an outside logo, a badge, a screenshot) fails the check.
 """
 import os
 import re
 import subprocess
 import sys
 
-IMAGE_ALLOWLIST = {"site/static/favicon.svg"}
+# Official Cache Me Outside brand kit (favicons, mascot mark, 404 motif) served
+# by the web app. Add a file here only when it comes from the brand kit.
+BRAND_ASSETS = {
+    "web/public/" + name for name in (
+        "favicon.ico", "favicon.svg", "favicon-16x16.png", "favicon-32x32.png",
+        "favicon-dark-16x16.png", "favicon-dark-32x32.png", "apple-touch-icon.png",
+        "android-chrome-192x192.png", "android-chrome-512x512.png",
+        "maskable-192x192.png", "maskable-512x512.png",
+        "og-1200x630-dark.png", "og-1200x630-light.png",
+        "brand/cmo-mark-light-mode.svg", "brand/cmo-mark-dark-mode.svg",
+        "brand/cmo-mark-currentColor.svg", "brand/cmo-mark-dark-mode-512w.png",
+        "brand/cmo-404-animated-light.svg", "brand/cmo-404-animated-dark.svg",
+        "brand/cmo-404-animated-adaptive.svg",
+        "brand/cmo-404-static-light-600w.png", "brand/cmo-404-static-dark-600w.png",
+    )
+}
+IMAGE_ALLOWLIST = {"site/static/favicon.svg"} | BRAND_ASSETS
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp", ".bmp", ".avif")
 
 SCAN_PREFIXES = (
     "README.md", "CONTRIBUTING.md", "SECURITY.md", "CODE_OF_CONDUCT.md", "AGENTS.md",
     "DEVELOPMENT_GUIDE.md", "00-RELEASENOTES", "Dockerfile", "valkey.conf", "sentinel.conf",
     "docs/", "design-docs/", "site/", "deploy/", "packaging/", "sdk/", "terraform/",
-    ".github/", "cmake/",
+    ".github/", "cmake/", "web/",
 )
 # Files that explain this check or hold the rules themselves.
 SKIP = {"deploy/ci/check-branding.py", "docs/PLAN-2026-12.md", "Dockerfile.modules"}
 # Competitor research is allowed to name and link products it compares against.
-SKIP_PREFIXES = ("docs/cache-me-outside/rea-feature-plan.md", "docs/research/")
+SKIP_PREFIXES = ("docs/cache-me-outside/rea-feature-plan.md", "docs/research/", "web/package-lock.json")
 
 FORBIDDEN = [
     (re.compile(r"shields\.io|img\.shields|badge\.svg|codecov\.io|coveralls\.io|scorecard\.dev|bestpractices\.(dev|coreinfrastructure)", re.I), "third-party badge"),
@@ -69,4 +87,4 @@ if problems:
     print("\n".join(problems))
     print("%d branding problem(s)" % len(problems))
     sys.exit(1)
-print("branding ok: %d tracked files, images limited to %s" % (len(files), ", ".join(sorted(IMAGE_ALLOWLIST))))
+print("branding ok: %d tracked files, images limited to the placeholder favicon and %d brand kit files" % (len(files), len(BRAND_ASSETS)))

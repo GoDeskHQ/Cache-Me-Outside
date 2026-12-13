@@ -11,3 +11,5 @@ dump.rdb
 nodes.conf
 deploy/.generated
 deploy/results
+web/node_modules
+web/dist

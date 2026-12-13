@@ -70,7 +70,7 @@ func run(cmd string, log *slog.Logger) error {
 		return nil
 	}
 
-	s := api.Server{Cfg: cfg, DB: db, Log: log}
+	s := api.Server{Cfg: cfg, DB: db, Log: log, WebDir: cfg.WebDir}
 	if cfg.SMTPHost != "" {
 		s.Mailer = mail.SMTP{Host: cfg.SMTPHost, Port: cfg.SMTPPort, User: cfg.SMTPUser, Password: cfg.SMTPPassword, From: cfg.MailFrom}
 	}

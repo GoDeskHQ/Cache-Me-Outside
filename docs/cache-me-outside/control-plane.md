@@ -62,3 +62,30 @@ when the instance is deleted. cmod stores only the reference.
 This batch records desired instance state (the Ledger provisioner). The node
 agent that applies it on hosts arrives in a later batch behind the same
 interface.
+
+## Web app
+
+The console and marketing site live in `web/` (React and TypeScript, built
+with Vite). cmod serves the built files from `CMO_WEB_DIR` (the production
+image sets `/srv/web`), so one binary and one container serve both the app and
+the API:
+
+- Known app routes return the app shell with 200; any other path returns the
+  shell with a real 404 status and the animated 404 page.
+- `/api/*` and `/.well-known/*` never fall through to HTML; unknown paths there
+  are JSON 404s.
+- Hashed files under `/assets/` are cached for a year (immutable); the shell is
+  `no-cache`. HTML pages get their own CSP that allows only Stripe and NMI
+  Collect.js as outside script sources.
+- Brand files (favicons, mascot mark, 404 motif, colour tokens) come from the
+  official brand kit; `deploy/ci/check-branding.py` lists each one and blocks any
+  other image.
+
+Build and check locally:
+
+    cd web && npm ci && npm run typecheck && npm test && npm run build && npm run check:shell
+    sh deploy/ci/cmod-web-smoke.sh ./cmod web/dist   # live smoke against a built cmod
+
+`npm run check:shell` fails the build when the bundle is missing, unbuilt, or
+does not render the landing, login and 404 pages. The production image is
+`deploy/cmod/Dockerfile`.
