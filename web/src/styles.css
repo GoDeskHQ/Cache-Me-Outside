@@ -205,3 +205,47 @@ pre.value { background: var(--bg); border: 1px solid var(--line); border-radius:
 .chart__cursor { stroke: var(--muted); stroke-width: 1; vector-effect: non-scaling-stroke; }
 .chart__dot { fill: var(--accent); stroke: var(--surface); stroke-width: 2; }
 
+
+/* Auth pages: cinematic logo wallpaper, sharp left half, frosted right half, glass card on the right. */
+.site:has(.auth) { max-width: none; padding: 0; }
+.site:has(.auth) .top { position: absolute; top: 0; left: 0; right: 0; z-index: 4; padding: 1.2rem clamp(1.2rem, 3vw, 2.6rem); color: var(--cmo-cream); }
+.site:has(.auth) .top .brand, .site:has(.auth) .top .navlink { color: var(--cmo-cream); }
+.site:has(.auth) .top nav a { color: rgba(246, 241, 231, .72); }
+.site:has(.auth) .top nav a:hover { color: var(--cmo-cream); }
+.site:has(.auth) .top .theme { background: rgba(246, 241, 231, .08); color: var(--cmo-cream); border-color: rgba(246, 241, 231, .18); box-shadow: none; }
+.site:has(.auth) .top .btn:not(.btn--primary) { background: rgba(246, 241, 231, .08); color: var(--cmo-cream); border-color: rgba(246, 241, 231, .18); }
+.site:has(.auth) .top .btn--primary { background: var(--cmo-gold); color: var(--cmo-night); }
+.site:has(.auth) .foot { display: none; }
+.auth { position: relative; isolation: isolate; min-height: 100vh; min-height: 100svh; display: grid; grid-template-columns: 1fr 1fr; align-items: center; padding: 6.5rem clamp(1.2rem, 4vw, 4rem) 3rem; overflow: hidden; background: var(--cmo-night); color: var(--cmo-cream); }
+.auth__wall { position: absolute; inset: 0; z-index: -1; overflow: hidden; background: radial-gradient(90% 70% at 38% 30%, #24332c 0%, #16201c 42%, #0c110f 78%, #080b0a 100%); }
+.auth__wall::before { content: ""; position: absolute; left: 50%; top: 78%; width: 120%; height: 46%; transform: translateX(-50%); background: radial-gradient(closest-side, rgba(231, 181, 106, .10), rgba(155, 231, 196, .04) 50%, transparent 75%); filter: blur(30px); }
+.auth__wall::after { content: ""; position: absolute; left: -10%; top: -30%; width: 60%; height: 120%; transform: rotate(18deg); background: linear-gradient(90deg, transparent, rgba(246, 241, 231, .045) 45%, rgba(231, 181, 106, .05) 55%, transparent); filter: blur(24px); }
+.auth__scene { position: absolute; inset: -4%; animation: auth-drift 28s ease-in-out infinite alternate; }
+.auth__glow { position: absolute; left: 50%; top: 48%; width: 70vmin; height: 56vmin; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(231, 181, 106, .26), rgba(155, 231, 196, .08) 55%, transparent 75%); filter: blur(18px); }
+.auth__logo { position: absolute; left: 50%; top: 50%; width: min(86vw, 118vh, 1240px); aspect-ratio: 1538.06 / 1032.06; transform: translate(-50%, -50%); filter: drop-shadow(0 2px 0 rgba(255, 255, 255, .06)) drop-shadow(0 40px 70px rgba(0, 0, 0, .6)); }
+.auth__frost { position: absolute; top: 0; bottom: 0; right: 0; width: 50%; -webkit-backdrop-filter: blur(26px) saturate(1.15) brightness(.92); backdrop-filter: blur(26px) saturate(1.15) brightness(.92); background: linear-gradient(90deg, rgba(16, 22, 20, .10), rgba(16, 22, 20, .42)); -webkit-mask-image: linear-gradient(90deg, transparent 0, #000 14%); mask-image: linear-gradient(90deg, transparent 0, #000 14%); border-left: 1px solid rgba(246, 241, 231, .05); }
+.auth__vignette { position: absolute; inset: 0; background: radial-gradient(120% 100% at 50% 50%, transparent 55%, rgba(0, 0, 0, .55) 100%), linear-gradient(180deg, rgba(0, 0, 0, .35), transparent 22%); pointer-events: none; }
+.auth__grain { position: absolute; inset: 0; opacity: .07; mix-blend-mode: overlay; pointer-events: none; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+@keyframes auth-drift { from { transform: translate3d(-.6%, -.4%, 0) scale(1.02); } to { transform: translate3d(.6%, .5%, 0) scale(1.05); } }
+@media (prefers-reduced-motion: reduce) { .auth__scene { animation: none; } }
+.auth__card { grid-column: 2; justify-self: center; width: min(440px, 100%); padding: 2.4rem 2.2rem; border-radius: 22px; background: rgba(23, 33, 29, .58); border: 1px solid rgba(231, 181, 106, .20); -webkit-backdrop-filter: blur(18px) saturate(1.2); backdrop-filter: blur(18px) saturate(1.2); box-shadow: 0 30px 80px rgba(0, 0, 0, .5), inset 0 1px 0 rgba(255, 255, 255, .08), inset 0 -1px 0 rgba(0, 0, 0, .35); color: var(--cmo-cream); }
+.auth__card h1 { font-size: 1.8rem; margin-top: 0; font-family: var(--cmo-font-wordmark); letter-spacing: -.01em; }
+.auth__card .muted, .auth__card .fine, .auth__card .field__hint { color: var(--cmo-sage); }
+.auth__card input:not([type="checkbox"]), .auth__card select, .auth__card textarea { background: rgba(8, 12, 10, .55); color: var(--cmo-cream); border-color: rgba(246, 241, 231, .14); box-shadow: inset 2px 2px 6px rgba(0, 0, 0, .45), inset -1px -1px 3px rgba(255, 255, 255, .03); }
+.auth__card .btn--primary { background: var(--cmo-gold); color: var(--cmo-night); }
+.auth__card .btn:not(.btn--primary) { background: rgba(246, 241, 231, .08); color: var(--cmo-cream); border-color: rgba(246, 241, 231, .18); }
+.auth__card a { color: var(--cmo-apricot); }
+@media (max-width: 860px) {
+  .auth { grid-template-columns: 1fr; grid-template-rows: calc(4.6rem + 44svh) auto; align-items: start; padding: 0 1rem 2.5rem; }
+  .auth__logo { width: 96vw; top: calc(4.6rem + 22svh); }
+  .auth__frost { top: calc(4.6rem + 44svh); width: 100%; -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 12%); mask-image: linear-gradient(180deg, transparent 0, #000 12%); border-left: 0; border-top: 1px solid rgba(246, 241, 231, .05); background: linear-gradient(180deg, rgba(16, 22, 20, .10), rgba(16, 22, 20, .45)); }
+  .auth__card { grid-column: 1; grid-row: 2; margin-top: 1.2rem; padding: 1.8rem 1.3rem; }
+  .site:has(.auth) .top nav { display: none; }
+}
+.site:has(.auth) .top .brand img { filter: brightness(0) invert(1); } .site:has(.auth) .top .brand span { white-space: nowrap; }
+.auth__card .check { color: var(--cmo-sage); }
+
+/* Lit mascot: the official mark used as a mask, filled with brand cream-to-gold, key light, shading and a warm rim. */
+.auth__logo-art { position: absolute; inset: 0; background: linear-gradient(150deg, #FBF6EC 0%, #F1E4CC 38%, #D9BE93 72%, #A8875A 100%); -webkit-mask: url("/brand/cmo-mark-dark-mode.svg") center / contain no-repeat; mask: url("/brand/cmo-mark-dark-mode.svg") center / contain no-repeat; }
+.auth__logo-art::before { content: ""; position: absolute; inset: 0; background: radial-gradient(55% 55% at 36% 22%, rgba(255, 253, 247, .95), rgba(246, 231, 200, .35) 55%, rgba(231, 181, 106, 0) 100%), linear-gradient(135deg, rgba(23, 33, 29, 0) 40%, rgba(23, 33, 29, .18) 62%, rgba(10, 14, 12, .6) 100%); }
+.auth__logo-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(155, 231, 196, 0) 30%, rgba(231, 181, 106, .35) 70%, rgba(240, 196, 138, .8) 100%); -webkit-mask: url("/brand/cmo-mark-dark-mode.svg") center / contain no-repeat, linear-gradient(115deg, transparent 62%, #000 100%); mask: url("/brand/cmo-mark-dark-mode.svg") center / contain no-repeat, linear-gradient(115deg, transparent 62%, #000 100%); -webkit-mask-composite: source-in; mask-composite: intersect; }

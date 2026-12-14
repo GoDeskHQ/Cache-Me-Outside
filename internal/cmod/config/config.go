@@ -102,7 +102,7 @@ func Load(env Getenv) (Config, error) {
 		SecurityContact:      get("CMO_SECURITY_CONTACT", "mailto:security@godesk.io"),
 		SecureCookies:        get("CMO_SECURE_COOKIES", "true") != "false",
 		TrustProxy:           get("CMO_TRUST_PROXY", "false") == "true",
-		MailFrom:             get("CMO_MAIL_FROM", "donotreply@cachemeoutside.io"),
+		MailFrom:             get("CMO_MAIL_FROM", "donotreply@cachemeoutside.co"),
 		SMTPHost:             get("CMO_SMTP_HOST", ""),
 		SMTPPort:             get("CMO_SMTP_PORT", "587"),
 		SMTPUser:             get("CMO_SMTP_USER", ""),

@@ -14,7 +14,7 @@ func TestDefaults(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c.AdminEmail != "admin@cachemeoutside.co" || c.MailFrom != "donotreply@cachemeoutside.io" {
+	if c.AdminEmail != "admin@cachemeoutside.co" || c.MailFrom != "donotreply@cachemeoutside.co" {
 		t.Fatalf("defaults: %+v", c)
 	}
 	if c.PaymentBackupGateway != "" || c.NMIEnabled() {

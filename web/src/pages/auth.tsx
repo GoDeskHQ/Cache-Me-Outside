@@ -7,7 +7,20 @@ import { Field, Notice, errText } from "../components/ui";
 const PENDING = "cmo.verify";
 
 function AuthCard({ title, sub, children }: { title: string; sub?: React.ReactNode; children: React.ReactNode }) {
-  return <section className="auth"><div className="auth__card surface"><h1>{title}</h1>{sub && <p className="muted">{sub}</p>}{children}</div></section>;
+  return (
+    <section className="auth">
+      <div className="auth__wall" aria-hidden="true">
+        <div className="auth__scene">
+          <div className="auth__glow" />
+          <div className="auth__logo"><div className="auth__logo-art" /></div>
+        </div>
+        <div className="auth__frost" />
+        <div className="auth__vignette" />
+        <div className="auth__grain" />
+      </div>
+      <div className="auth__card"><h1>{title}</h1>{sub && <p className="muted">{sub}</p>}{children}</div>
+    </section>
+  );
 }
 
 export function Login() {
