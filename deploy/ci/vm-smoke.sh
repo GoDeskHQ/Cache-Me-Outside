@@ -14,5 +14,7 @@ if ! docker info >/dev/null 2>&1; then
   echo "::notice::VM smoke ($fmt) skipped: this runner has no Docker"
   exit 0
 fi
-trap 'docker image rm -f "cmo-ci-vm-smoke-$fmt" >/dev/null 2>&1 || true; docker builder prune -f >/dev/null 2>&1 || true' EXIT
+# Only remove this job's own image. Pruning the shared builder here hung a job
+# while other jobs were building on the same Docker daemon.
+trap 'timeout 120 docker image rm -f "cmo-ci-vm-smoke-$fmt" >/dev/null 2>&1 || true' EXIT
 docker build --progress=plain -f deploy/ci/Dockerfile.server --target vm-smoke --build-arg FORMAT="$fmt" -t "cmo-ci-vm-smoke-$fmt" .
