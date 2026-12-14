@@ -2,6 +2,8 @@ package api
 
 import (
 	"context"
+	"encoding/json"
+	"github.com/GoDeskHQ/Cache-Me-Outside/internal/cmod/store"
 	"net/http"
 	"strconv"
 	"strings"
@@ -116,6 +118,13 @@ func (s *Server) monitoringOverview(w http.ResponseWriter, r *http.Request) {
 	m := s.mon()
 	rows := []monRow{}
 	alerts := []monAlert{}
+	nodes, _ := s.DB.Nodes(r.Context(), 2*time.Minute)
+	nodeBy := map[string]store.Node{}
+	for _, n := range nodes {
+		nodeBy[n.Name] = n
+	}
+	hostSeen := map[string]bool{}
+	hosts := []monHost{}
 	var used, max, keys, clients int64
 	var ops float64
 	running := 0
@@ -124,6 +133,16 @@ func (s *Server) monitoringOverview(w http.ResponseWriter, r *http.Request) {
 		x := monRow{ID: i.ID, Name: i.Name, Status: i.Status, TLS: s.Cfg.InstanceTLS, MaxBytes: int64(i.MemoryMB) << 20, Encryption: "off", Slowlog: []slowEntry{}}
 		if i.EncryptionKeyRef != "" {
 			x.Encryption = i.EncryptionProvider
+		}
+		var node *store.Node
+		if o, err := s.DB.ObservedFor(r.Context(), i.ID); err == nil {
+			if n, ok := nodeBy[o.Node]; ok {
+				node = &n
+				if !hostSeen[n.Name] {
+					hostSeen[n.Name] = true
+					hosts = append(hosts, monHost{Name: n.Name, Healthy: n.Healthy && !n.Stale, Settling: n.Settling, LastStunMs: n.LastStunMs, Platform: n.Platform})
+				}
+			}
 		}
 		if o, err := s.DB.ObservedFor(r.Context(), i.ID); err == nil && now-o.UpdatedAt < 300 {
 			x.Source, x.UsedBytes, x.Keys, x.OpsPerSec, x.HitRatio, x.Clients, x.UpdatedAt = "agent", o.UsedMemoryBytes, o.Keys, o.OpsPerSec, o.HitRatio, o.ConnectedClients, o.UpdatedAt
@@ -146,6 +165,11 @@ func (s *Server) monitoringOverview(w http.ResponseWriter, r *http.Request) {
 		switch {
 		case i.Status != "running":
 			x.Health = "stopped"
+		case !x.Reachable && node != nil && node.Settling:
+			// The host is settling after a live migration or pause: hold the
+			// alarm instead of paging for a stun that is already over.
+			x.Health = "migrating"
+			alerts = append(alerts, monAlert{"info", i.Name, "Host " + node.Name + " is settling after a live migration or pause; alarms are held for up to 90 seconds."})
 		case !x.Reachable:
 			x.Health = "unreachable"
 			alerts = append(alerts, monAlert{"critical", i.Name, "Instance is not answering on its endpoint."})
@@ -191,7 +215,18 @@ func (s *Server) monitoringOverview(w http.ResponseWriter, r *http.Request) {
 		"instances":      rows,
 		"memory_service": map[string]any{"health": memHealth, "banks": len(banks), "encrypted": s.Cfg.MemoryKey != ""},
 		"alerts":         alerts,
+		"hosts":          hosts,
 	})
+}
+
+// monHost is one CMO host behind the user's instances, with the hypervisor
+// and container the agent detected.
+type monHost struct {
+	Name       string          `json:"name"`
+	Healthy    bool            `json:"healthy"`
+	Settling   bool            `json:"settling"`
+	LastStunMs int64           `json:"last_stun_ms,omitempty"`
+	Platform   json.RawMessage `json:"platform,omitempty"`
 }
 
 // liveDetail reads INFO and SLOWLOG with the ACL credentials in the headers.

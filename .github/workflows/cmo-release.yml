@@ -33,6 +33,24 @@ jobs:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
+      - name: Free runner disk space
+        # A release once failed with "no space left on device" while writing the
+        # binaries. Drop stale build cache and unused images first, then fail
+        # early with a clear message if the runner is still short on space.
+        run: |
+          df -h . || true
+          docker builder prune -af --filter until=2h >/dev/null 2>&1 || true
+          docker image prune -af --filter until=2h >/dev/null 2>&1 || true
+          docker container prune -f >/dev/null 2>&1 || true
+          free_gb="$(df -Pk . | awk 'NR==2 {print int($4/1048576)}')"
+          if [ "$free_gb" -lt 15 ]; then
+            docker builder prune -af >/dev/null 2>&1 || true
+            docker image prune -af >/dev/null 2>&1 || true
+            free_gb="$(df -Pk . | awk 'NR==2 {print int($4/1048576)}')"
+          fi
+          echo "free disk: $free_gb GiB"
+          if [ "$free_gb" -lt 8 ]; then echo "::error::runner has only $free_gb GiB free; the release needs at least 8 GiB" >&2; exit 1; fi
+
       - name: Version
         id: v
         env:
@@ -89,6 +107,24 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Free runner disk space
+        # A release once failed with "no space left on device" while writing the
+        # binaries. Drop stale build cache and unused images first, then fail
+        # early with a clear message if the runner is still short on space.
+        run: |
+          df -h . || true
+          docker builder prune -af --filter until=2h >/dev/null 2>&1 || true
+          docker image prune -af --filter until=2h >/dev/null 2>&1 || true
+          docker container prune -f >/dev/null 2>&1 || true
+          free_gb="$(df -Pk . | awk 'NR==2 {print int($4/1048576)}')"
+          if [ "$free_gb" -lt 15 ]; then
+            docker builder prune -af >/dev/null 2>&1 || true
+            docker image prune -af >/dev/null 2>&1 || true
+            free_gb="$(df -Pk . | awk 'NR==2 {print int($4/1048576)}')"
+          fi
+          echo "free disk: $free_gb GiB"
+          if [ "$free_gb" -lt 8 ]; then echo "::error::runner has only $free_gb GiB free; the release needs at least 8 GiB" >&2; exit 1; fi
 
       - name: Registry login (GitGoat)
         run: |

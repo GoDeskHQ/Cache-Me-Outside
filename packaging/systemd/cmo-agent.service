@@ -1,0 +1,31 @@
+[Unit]
+Description=Cache Me Outside node agent (cmo-agent)
+Documentation=https://cachemeoutside.co/docs
+Wants=network-online.target
+After=network-online.target cache-me-outside.service
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/cmo-agent/environment
+ExecStart=/usr/local/bin/cmo-agent
+Restart=on-failure
+RestartSec=5s
+DynamicUser=no
+User=cmo-agent
+Group=cmo-agent
+StateDirectory=cmo-agent
+Environment=CMO_AGENT_STATE=/var/lib/cmo-agent
+# Hardening that also works inside unprivileged Proxmox LXC containers. Options
+# that need mount namespaces the container may not grant (PrivateDevices,
+# ProtectKernelModules, ProtectClock) are left out on purpose.
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target
