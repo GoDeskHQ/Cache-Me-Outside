@@ -49,6 +49,7 @@ See [docs/cache-me-outside/kubernetes.md](docs/cache-me-outside/kubernetes.md) f
 ## Documentation
 
 - Operator docs: [docs/cache-me-outside/](docs/cache-me-outside/README.md)
+- Production deploy: [deploy/prod/README.md](deploy/prod/README.md); plan to move to better servers later: [docs/hosting-migration.md](docs/hosting-migration.md)
 - Roadmap and build plan: [docs/PLAN-2026-12.md](docs/PLAN-2026-12.md)
 - Security policy: [SECURITY.md](SECURITY.md)
 - Contributing: [CONTRIBUTING.md](CONTRIBUTING.md)

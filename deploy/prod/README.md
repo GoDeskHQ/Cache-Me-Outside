@@ -108,3 +108,8 @@ docker compose logs -f self-updater
 
 Hold the current release with `SELF_UPDATE_FREEZE=true` or a `self-update/FREEZE`
 file. The updater is the only container with the Docker socket.
+
+## Moving to another host
+
+See [docs/hosting-migration.md](../../docs/hosting-migration.md) for why, when
+and how to move the production stack to better servers later.
