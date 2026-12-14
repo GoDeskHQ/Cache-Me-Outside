@@ -53,7 +53,7 @@ export function Chart({ title, data, fmt }: { title: string; data: { t: number; 
         {hover != null && data[hover] && <><line x1={x(hover)} x2={x(hover)} y1={P} y2={H - P} className="chart__cursor" /><circle cx={x(hover)} cy={y(data[hover].v)} r={4} className="chart__dot" /></>}
         {data.length === 1 && <circle cx={x(0)} cy={y(data[0].v)} r={4} className="chart__dot" />}
       </svg>
-      <p className="fine">{h ? new Date(h.t * 1000).toLocaleTimeString() : ""} · {data.length} samples</p>
+      <p className="fine">{h ? new Date(h.t * 1000).toLocaleTimeString() : ""} · {data.length} {data.length === 1 ? "sample" : "samples"}</p>
     </figure>
   );
 }

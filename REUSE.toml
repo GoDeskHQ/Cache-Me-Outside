@@ -144,3 +144,9 @@ path = [
 precedence = "override"
 SPDX-FileCopyrightText = "2026, GoDesk"
 SPDX-License-Identifier = "BSD-3-Clause"
+
+[[annotations]]
+path = "web/public/fonts/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2022, The Bricolage Grotesque Project Authors (https://github.com/ateliertriay/bricolage)"
+SPDX-License-Identifier = "OFL-1.1"
