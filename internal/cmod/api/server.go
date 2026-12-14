@@ -172,6 +172,12 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("DELETE /api/instances/{id}/data/key", s.authed(s.audited("instance.data_delete", s.deleteDataKey)))
 	m.HandleFunc("GET /api/monitoring/overview", s.authed(s.monitoringOverview))
 	m.HandleFunc("GET /api/monitoring/grafana-dashboard", s.authed(s.grafanaDashboard))
+	m.HandleFunc("GET /api/monitoring/hypervisors", s.authed(s.listHypervisors))
+	m.HandleFunc("POST /api/monitoring/hypervisors", s.authed(s.audited("hypervisor.create", s.createHypervisor)))
+	m.HandleFunc("DELETE /api/monitoring/hypervisors/{id}", s.authed(s.audited("hypervisor.delete", s.deleteHypervisor)))
+	m.HandleFunc("POST /api/monitoring/hypervisors/{id}/test", s.authed(s.testHypervisor))
+	m.HandleFunc("GET /api/monitoring/hypervisors/status", s.authed(s.hypervisorStatus))
+	m.HandleFunc("GET /api/admin/hypervisors", s.admin(s.adminHypervisors))
 	m.HandleFunc("POST /api/billing/coupon/preview", s.authed(s.couponPreview))
 
 	m.HandleFunc("/", s.web)

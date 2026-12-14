@@ -146,3 +146,29 @@ COPY deploy/ci/cmod-web-smoke.sh /usr/local/bin/cmod-web-smoke.sh
 COPY deploy/ci/exposure-check.py /usr/local/bin/exposure-check.py
 RUN CGO_ENABLED=0 go build -o /usr/local/bin/cmod ./cmd/cmod \
     && EXPOSURE_CHECK=/usr/local/bin/exposure-check.py sh /usr/local/bin/cmod-web-smoke.sh /usr/local/bin/cmod /srv/web
+
+# VM image boot smoke: builds the qcow2, VHDX and OVA images from the Debian 12
+# cloud image and boots one under QEMU (software emulation inside the build),
+# checking the hypervisor cmo-agent detects. deploy/ci/vm-smoke.sh drives it.
+FROM debian:bookworm AS vm-smoke
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends ca-certificates curl genisoimage python3 qemu-system-x86 qemu-utils \
+    && rm -rf /var/lib/apt/lists/*
+WORKDIR /smoke
+COPY packaging/images ./packaging/images
+COPY --from=release-bins /out/cmo-agent_linux_amd64 ./cmo-agent
+ARG DEBIAN_IMAGE_URL=https://cloud.debian.org/images/cloud/bookworm/latest
+ARG FORMAT=qcow2
+# Build, boot and delete in one layer: the 1.7 GB of images must not stay in
+# the build cache, because the runner's Docker disk is shared with the other jobs.
+RUN set -e; img=debian-12-genericcloud-amd64.qcow2; \
+    for i in 1 2 3; do curl -fsSL -o SHA512SUMS "$DEBIAN_IMAGE_URL/SHA512SUMS" && curl -fsSL -o "$img" "$DEBIAN_IMAGE_URL/$img" && break; [ "$i" = 3 ] && exit 1; sleep $((i * 10)); done; \
+    grep " $img\$" SHA512SUMS | sha512sum -c --quiet; \
+    packaging/images/build-images.sh "$img" out smoke >/dev/null; (cd out && sha256sum -c --quiet SHA256SUMS); rm -f "$img"; \
+    case "$FORMAT" in \
+      qcow2) packaging/images/smoke-boot.sh out/cmo-node-smoke.qcow2 ./cmo-agent kvm ;; \
+      vhdx) packaging/images/smoke-boot.sh out/cmo-node-smoke.vhdx ./cmo-agent hyperv "Microsoft Corporation" "Virtual Machine" ;; \
+      ova) packaging/images/smoke-boot.sh out/cmo-node-smoke.ova ./cmo-agent vmware "VMware, Inc." "VMware7,1" ;; \
+      *) echo "unknown format $FORMAT" >&2; exit 2 ;; \
+    esac; \
+    rm -rf out

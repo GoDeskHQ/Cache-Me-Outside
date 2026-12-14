@@ -253,3 +253,8 @@ pre.value { background: var(--bg); border: 1px solid var(--line); border-radius:
 /* Keep wide tables and hero panels inside the viewport on small screens; tables scroll within their own container. */
 @media (max-width: 960px) { .dash > *, .hero > * { min-width: 0; } .hero__card, .term { max-width: 100%; } }
 @media (max-width: 560px) { .toolbar > form.row { flex-wrap: wrap; } .toolbar > form.row input { width: 100%; flex: 1 1 12rem; min-width: 0; } }
+
+/* Hypervisor integrations */
+.hv { border-top: 1px solid var(--cmo-line, rgba(255,255,255,.08)); padding-top: .8rem; }
+.hv__form { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(15rem, 100%), 1fr)); gap: .8rem; align-items: end; }
+.hv__form .check, .hv__form .btn { grid-column: 1 / -1; justify-self: start; }

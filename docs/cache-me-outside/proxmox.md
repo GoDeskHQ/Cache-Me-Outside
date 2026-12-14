@@ -83,7 +83,7 @@ Where it shows up:
 - **/app/monitoring → Hosts and hypervisors** shows this for the hosts behind your instances.
 - **/admin → Ops** shows it for every node.
 
-A Proxmox API token integration, showing node, VM and container health from `/cluster/resources`, is planned; see the roadmap.
+To see node, VM and container health and the HA state next to your instances, add a Proxmox API token under **Monitoring > Hypervisor integrations**. Create it under Datacenter > Permissions > API Tokens with privilege separation on and the `PVEAuditor` role on `/`; nothing more is needed. Cache Me Outside reads `/cluster/resources` and `/cluster/ha/status/current`, matches guests tagged `cmo` (or named like your nodes) and warns on migrations, HA errors and nodes sharing a host. See [Hypervisors](hypervisors.md#monitoring-integrations) for the server settings.
 
 ## HA and live migration
 

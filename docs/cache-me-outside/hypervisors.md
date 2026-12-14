@@ -62,7 +62,28 @@ Disk images come from the Debian 12 genericcloud image. Convert it with `qemu-im
 | Hyper-V / Azure Stack HCI | VHDX | `qemu-img convert -O vhdx` |
 | VMware (inside an OVA) | streamOptimized VMDK | `qemu-img convert -O vmdk -o subformat=streamOptimized` |
 
-Cloud-init configures the node on first boot (`packaging/cloud-init/cmo-node.yaml`). Packaging the OVA descriptor, and building the AWS, Azure and GCP machine images, are on the roadmap.
+Build all three from a Debian 12 genericcloud qcow2 with `packaging/images/build-images.sh BASE.qcow2 OUTDIR VERSION`. It writes `cmo-node-<version>.qcow2`, `.vhdx` and `.ova` plus `SHA256SUMS`. The OVA holds an OVF 1.0 descriptor (2 vCPU, 4 GB, paravirtual SCSI, vmxnet3, BIOS, host time sync off), the streamOptimized VMDK and a SHA256 manifest, in OVF order.
+
+Cloud-init configures the node on first boot (`packaging/cloud-init/cmo-node.yaml`). On VMware, paste that file base64-encoded into the OVA's **cloud-init user-data** vApp property when you deploy it; cloud-init's OVF datasource reads it. Building the AWS, Azure and GCP machine images is still on the roadmap.
+
+`packaging/images/smoke-boot.sh IMAGE AGENT EXPECT` boots any of the three under QEMU (KVM when available, otherwise software emulation), with SMBIOS strings that make the guest see VMware or Hyper-V hardware, and checks the hypervisor that `cmo-agent platform` reports. CI runs it for every format in the **VM images boot smoke** job.
+
+## Monitoring integrations
+
+Each user can connect their own hypervisor manager under **Monitoring > Hypervisor integrations** in the app. Cache Me Outside reads hosts and guests, keeps only the guests that run Cache Me Outside (tagged `cmo`, or named like one of your nodes), and raises warnings for a migrating guest, an HA error or fence, a stopped guest, an offline host, and two or more running nodes on one host (anti-affinity).
+
+| Manager | URL | Credential | Read access needed |
+|---|---|---|---|
+| Proxmox VE | `https://<host>:8006` | API token: `user@realm!tokenid` plus its secret | `PVEAuditor` on `/` |
+| VMware vCenter | `https://<vcenter>` | user and password (REST session) | Read-only role |
+| Nutanix Prism Central | `https://<prism>:9440` | user and password (v3 API) | Viewer |
+| Xen Orchestra | `https://<xo>` | authentication token | Read-only user |
+
+- Credentials are encrypted at rest with the server's memory key (`CMO_MEMORY_KEY`); the API never returns them. Without a memory key the server refuses to store integrations.
+- Integrations use HTTPS. Plain HTTP is refused unless the operator sets `CMO_HYPERVISOR_ALLOW_HTTP=true`.
+- To stop the server being used to probe internal networks, private and loopback addresses are refused unless the operator sets `CMO_HYPERVISOR_ALLOW_PRIVATE=true`. Self-hosted managers on a private network need it.
+- Self-signed certificates are accepted per integration only when the user unticks **Verify the TLS certificate**.
+- Operators see every integration, its owner and its last status under **Admin > Platform > Hypervisor integrations** (no credentials).
 
 ## What was verified
 
@@ -72,5 +93,7 @@ Cloud-init configures the node on first boot (`packaging/cloud-init/cmo-node.yam
 | Stun guard | unit test with a fake clock |
 | qcow2 boot | the Debian 12 cloud image booted under QEMU (software emulation, no KVM) with cloud-init; `cmo-agent platform` reported `kvm`, virtio_net, and qemu-guest-agent missing |
 | VHDX boot | the same image converted to VHDX booted with Hyper-V SMBIOS strings; reported `hyperv`, recommended hv_netvsc over the emulated virtio NIC, and flagged hyperv-daemons as missing |
-| streamOptimized VMDK | converted and booted through a qcow2 overlay with VMware SMBIOS strings; the PR has the result |
+| VMDK inside the OVA | `build-images.sh` built the OVA; `smoke-boot.sh` checked its manifest and booted the VMDK through a qcow2 overlay with VMware SMBIOS strings; reported `vmware` and flagged open-vm-tools as missing |
+| Hypervisor integrations (Proxmox, vCenter, Prism, Xen Orchestra) | unit tests against mock HTTPS APIs shaped like each product's documented responses, plus API tests for credential sealing, per-user isolation and the admin view; not run against a real manager |
+| OVA import into vSphere | not tested; the descriptor follows OVF 1.0 and VMware's schema |
 | Real VMware, Hyper-V, Nutanix, XCP-ng and cloud hosts | not tested; detection there relies on documented DMI strings |

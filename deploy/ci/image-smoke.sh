@@ -22,6 +22,12 @@ rand() { head -c 24 /dev/urandom | od -An -tx1 | tr -d ' \n'; }
 admin_pass="$(rand)"
 app_pass="$(rand)"
 
+# The runner's Docker disk is shared with the other CI jobs. Clear stale build
+# cache and unused images first, and report free space so a full disk is obvious.
+docker builder prune -f --filter until=2h >/dev/null 2>&1 || true
+docker image prune -f --filter until=2h >/dev/null 2>&1 || true
+docker system df 2>/dev/null || true
+
 docker build -t "$image" .
 
 docker volume create "$auth_vol" >/dev/null
@@ -53,7 +59,8 @@ for _ in $(seq 1 60); do
     sleep 1
 done
 if [ "$ready" -ne 1 ]; then
-    echo "server never became ready; container log:" >&2
+    echo "server never became ready; container log and Docker disk use:" >&2
+    docker system df >&2 || true
     docker logs "$name" >&2 || true
     exit 1
 fi

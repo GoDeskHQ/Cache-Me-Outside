@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react";
 import { api, date, type Coupon, type Lead } from "../api";
 import { Field, Notice, Stat, errText, useApi } from "../components/ui";
 import { Shredder } from "../components/Shredder";
+import { AdminHypervisors } from "./hypervisors";
 
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 const VIEWPORTS: [string, number][] = [["All viewports", 0], ["Mobile", 360], ["Tablet", 768], ["Desktop", 1440], ["Wide", 1920]];
@@ -177,6 +178,7 @@ export function Ops() {
             </ul>
           </section>
         </div>
+        <AdminHypervisors />
         <SystemMetrics />
         <UsersList />
       </>}
