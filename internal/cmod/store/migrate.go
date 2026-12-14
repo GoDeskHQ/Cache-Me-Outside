@@ -70,6 +70,10 @@ var migrations = []migration{
 		"ALTER TABLE nodes ADD COLUMN settling_until BIGINT NOT NULL DEFAULT 0",
 		"ALTER TABLE nodes ADD COLUMN last_stun_ms BIGINT NOT NULL DEFAULT 0",
 	}},
+	{10, "hypervisor integrations", []string{
+		"CREATE TABLE hypervisors (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, name TEXT NOT NULL, base_url TEXT NOT NULL, auth_user TEXT NOT NULL DEFAULT '', secret_sealed TEXT NOT NULL, verify_tls INTEGER NOT NULL DEFAULT 1, match_tag TEXT NOT NULL DEFAULT 'cmo', last_status TEXT NOT NULL DEFAULT '', last_error TEXT NOT NULL DEFAULT '', last_checked BIGINT NOT NULL DEFAULT 0, created_at BIGINT NOT NULL)",
+		"CREATE INDEX hypervisors_user ON hypervisors (user_id, created_at)",
+	}},
 }
 
 // Migrate applies every pending migration, each in its own transaction.

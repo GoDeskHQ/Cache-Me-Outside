@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Notice, Stat, errText } from "../components/ui";
 import { Link } from "../router";
+import { HypervisorIntegrations } from "./hypervisors";
 
 type Sample = { t: number; ops_per_sec: number; used_memory_bytes: number; hit_ratio: number; connected_clients: number; latency_ms: number };
 type Row = { id: string; name: string; status: string; health: string; source: string; encryption: string; tls: boolean; max_memory_bytes: number; used_memory_bytes: number; keys: number; ops_per_sec: number; hit_ratio: number; connected_clients: number; latency_ms: number; reachable: boolean; info?: Record<string, string>; slowlog: { id: number; at: number; duration_us: number; command: string[] }[]; series: Sample[] };
@@ -140,6 +141,7 @@ export function Monitoring() {
             </ul>
           </section>
           {data && <Hosts hosts={data.hosts ?? []} />}
+      <HypervisorIntegrations />
       <section className="surface form">
             <h2>Alerts</h2>
             <ul className="list">
