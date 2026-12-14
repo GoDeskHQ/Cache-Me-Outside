@@ -47,7 +47,7 @@ function Console({ admin, children }: { admin?: boolean; children: React.ReactNo
   const { go } = useRoute();
   useEffect(() => { if (!loading && !me) go("/login"); }, [loading, me]); // eslint-disable-line react-hooks/exhaustive-deps
   if (loading || !me) return <div className="center-screen muted">Loading…</div>;
-  if (admin && !me.is_admin) return <div className="dash"><main className="dash__main"><h1>Admins only</h1><p className="muted">This area is for platform administrators.</p><Link to="/app" className="btn">Go to your console</Link></main></div>;
+  if (admin && !me.is_admin) return <div className="dash dash--solo"><main className="dash__main"><h1>Admins only</h1><p className="muted">This area is for platform administrators.</p><Link to="/app" className="btn">Go to your console</Link></main></div>;
   return (
     <div className="dash">
       <aside className="side">

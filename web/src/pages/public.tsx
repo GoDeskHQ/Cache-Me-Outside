@@ -15,7 +15,7 @@ export function Landing() {
       <section className="hero">
         <div className="hero__copy">
           <p className="eyebrow">Managed cache · Redis-compatible</p>
-          <h1>The cache that stays<br />on your desk.</h1>
+          <h1>The cache that stays on your desk.</h1>
           <p className="lede">Spin up a Redis-compatible instance in seconds, hand each service its own ACL user and scoped key, and watch memory and hit ratio from one console. Your data is encrypted at rest with keys you control.</p>
           <div className="row">
             <Link to="/register" className="btn btn--primary">Create an instance</Link>
