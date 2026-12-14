@@ -249,3 +249,7 @@ pre.value { background: var(--bg); border: 1px solid var(--line); border-radius:
 .auth__logo-art { position: absolute; inset: 0; background: linear-gradient(150deg, #FBF6EC 0%, #F1E4CC 38%, #D9BE93 72%, #A8875A 100%); -webkit-mask: url("/brand/cmo-mark-dark-mode.svg") center / contain no-repeat; mask: url("/brand/cmo-mark-dark-mode.svg") center / contain no-repeat; }
 .auth__logo-art::before { content: ""; position: absolute; inset: 0; background: radial-gradient(55% 55% at 36% 22%, rgba(255, 253, 247, .95), rgba(246, 231, 200, .35) 55%, rgba(231, 181, 106, 0) 100%), linear-gradient(135deg, rgba(23, 33, 29, 0) 40%, rgba(23, 33, 29, .18) 62%, rgba(10, 14, 12, .6) 100%); }
 .auth__logo-art::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, rgba(155, 231, 196, 0) 30%, rgba(231, 181, 106, .35) 70%, rgba(240, 196, 138, .8) 100%); -webkit-mask: url("/brand/cmo-mark-dark-mode.svg") center / contain no-repeat, linear-gradient(115deg, transparent 62%, #000 100%); mask: url("/brand/cmo-mark-dark-mode.svg") center / contain no-repeat, linear-gradient(115deg, transparent 62%, #000 100%); -webkit-mask-composite: source-in; mask-composite: intersect; }
+
+/* Keep wide tables and hero panels inside the viewport on small screens; tables scroll within their own container. */
+@media (max-width: 960px) { .dash > *, .hero > * { min-width: 0; } .hero__card, .term { max-width: 100%; } }
+@media (max-width: 560px) { .toolbar > form.row { flex-wrap: wrap; } .toolbar > form.row input { width: 100%; flex: 1 1 12rem; min-width: 0; } }
