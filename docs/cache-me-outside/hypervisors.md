@@ -70,7 +70,7 @@ Cloud-init configures the node on first boot (`packaging/cloud-init/cmo-node.yam
 |---|---|
 | Detection for all nine platforms, NIC and clock advice, balloon and guest-agent checks | unit tests with fixture sysfs trees (`internal/platform`) |
 | Stun guard | unit test with a fake clock |
-| qcow2 boot | the Debian 12 cloud image booted under QEMU (software emulation, no KVM) with cloud-init; \`cmo-agent platform\` reported \`kvm\`, virtio_net, and qemu-guest-agent missing |
-| VHDX boot | the same image converted to VHDX booted with Hyper-V SMBIOS strings; reported \`hyperv\`, recommended hv_netvsc over the emulated virtio NIC, and flagged hyperv-daemons as missing |
+| qcow2 boot | the Debian 12 cloud image booted under QEMU (software emulation, no KVM) with cloud-init; `cmo-agent platform` reported `kvm`, virtio_net, and qemu-guest-agent missing |
+| VHDX boot | the same image converted to VHDX booted with Hyper-V SMBIOS strings; reported `hyperv`, recommended hv_netvsc over the emulated virtio NIC, and flagged hyperv-daemons as missing |
 | streamOptimized VMDK | converted and booted through a qcow2 overlay with VMware SMBIOS strings; the PR has the result |
 | Real VMware, Hyper-V, Nutanix, XCP-ng and cloud hosts | not tested; detection there relies on documented DMI strings |
