@@ -57,7 +57,7 @@ jobs:
 
       - name: Shell script syntax
         run: |
-          for f in deploy/*.sh deploy/ci/*.sh packaging/*.sh packaging/images/*.sh packaging/install/*.sh packaging/proxmox/*.sh; do bash -n "$f"; done
+          for f in deploy/*.sh deploy/ci/*.sh deploy/prod/self-update/*.sh packaging/*.sh packaging/images/*.sh packaging/install/*.sh packaging/proxmox/*.sh; do bash -n "$f"; done
           sh -n deploy/docker-entrypoint.sh
           sh -n deploy/healthcheck.sh
 

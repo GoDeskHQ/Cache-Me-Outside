@@ -62,7 +62,49 @@ create instances.
 - **Upgrades:** set the image tags in `.env` to a released version and run
   `docker compose --env-file .env up -d --wait`. If a service fails its health
   check, put the previous tags back and run the same command.
-- **Self-update:** `SELF_UPDATE_ENABLED` in `.env` is the host-level switch for
-  automated updates from GitGoat Releases (`cmo self-update`,
-  `integration/updater.py --apply`). Leave it `false` until the release path
-  has been verified for this host, then set it to `true`.
+- **Self-update:** see below.
+
+## Behind an edge proxy
+
+When TLS ends at an upstream edge (its own certificates, plain HTTP to the
+house Traefik), add `docker-compose.edge.yml`:
+
+```sh
+CMO_COMPOSE_FILES="docker-compose.yml docker-compose.edge.yml"   # in .env
+docker compose -f docker-compose.yml -f docker-compose.edge.yml --env-file .env up -d --wait
+```
+
+It replaces the HTTPS router with routers on `TRAEFIK_EDGE_ENTRYPOINT`
+(default `web`) for `CMO_DOMAIN` and `www.CMO_DOMAIN` (a permanent redirect to
+the apex). The edge does the http to https redirect and sets
+`X-Forwarded-Proto`; cmod trusts it and sends HSTS.
+
+## Self-update
+
+The `self-updater` service (Compose profile `self-update`) keeps the stack on
+the newest GitGoat release:
+
+1. Reads the newest release on `SELF_UPDATE_CHANNEL` (`stable`, or `prerelease` to
+   follow release candidates) and skips it if `cmod version` already matches.
+2. Verifies `images.txt` against the release `SHA256SUMS` and pulls the three
+   images by digest.
+3. Copies cmod's data and `.env` to its state volume, writes the new image
+   references into `.env` and recreates the services.
+4. Verifies: every service healthy, the new version running, and through the
+   public URL `/` is 200, `/api/health` is ok and an unknown path is 404.
+   On failure it restores the data and `.env`, re-verifies the old release
+   and does not retry the failed one.
+
+Enable it:
+
+```sh
+umask 077; printf '%s' "<read-only GitGoat token>" > secrets/gitgoat_token
+# .env: COMPOSE_PROFILES=self-update, SELF_UPDATE_ENABLED=true,
+#       HOST_DEPLOY_DIR=<this folder as the Docker daemon sees it>
+docker compose --env-file .env build self-updater
+docker compose --env-file .env up -d self-updater
+docker compose logs -f self-updater
+```
+
+Hold the current release with `SELF_UPDATE_FREEZE=true` or a `self-update/FREEZE`
+file. The updater is the only container with the Docker socket.

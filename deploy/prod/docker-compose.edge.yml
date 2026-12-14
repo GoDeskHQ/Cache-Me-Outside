@@ -1,0 +1,29 @@
+# Override for hosts where TLS ends at an upstream edge proxy that forwards
+# plain HTTP to the house Traefik (for example an edge with its own
+# certificates in front of a LAN host). Use it together with the base file:
+#
+#   docker compose -f docker-compose.yml -f docker-compose.edge.yml --env-file .env up -d --wait
+#
+# The base labels (websecure + certificate resolver) are replaced: behind an
+# edge they would request a second certificate, and a web->https redirect here
+# would loop. The edge does the http->https redirect and sets
+# X-Forwarded-Proto; cmod trusts it (CMO_TRUST_PROXY) and adds HSTS itself.
+# www.CMO_DOMAIN answers with a permanent redirect to the apex.
+services:
+  cmod:
+    labels: !override
+      traefik.enable: "true"
+      traefik.docker.network: ${TRAEFIK_NETWORK:-traefik}
+      traefik.http.routers.cmo-edge.rule: Host(`${CMO_DOMAIN:-cmo.example.com}`)
+      traefik.http.routers.cmo-edge.entrypoints: ${TRAEFIK_EDGE_ENTRYPOINT:-web}
+      traefik.http.routers.cmo-edge.priority: "1000"
+      traefik.http.routers.cmo-edge.service: cmo
+      traefik.http.routers.cmo-www-edge.rule: Host(`www.${CMO_DOMAIN:-cmo.example.com}`)
+      traefik.http.routers.cmo-www-edge.entrypoints: ${TRAEFIK_EDGE_ENTRYPOINT:-web}
+      traefik.http.routers.cmo-www-edge.priority: "1000"
+      traefik.http.routers.cmo-www-edge.middlewares: cmo-www-apex
+      traefik.http.routers.cmo-www-edge.service: cmo
+      traefik.http.middlewares.cmo-www-apex.redirectregex.regex: ^https?://www\.[^/]+/?(.*)$$
+      traefik.http.middlewares.cmo-www-apex.redirectregex.replacement: https://${CMO_DOMAIN:-cmo.example.com}/$${1}
+      traefik.http.middlewares.cmo-www-apex.redirectregex.permanent: "true"
+      traefik.http.services.cmo.loadbalancer.server.port: "8080"

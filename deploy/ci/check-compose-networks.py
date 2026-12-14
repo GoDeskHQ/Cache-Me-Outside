@@ -26,6 +26,7 @@ COMBOS = [
     ["docker-compose.yml", "docker-compose.tenants.yml", "docker-compose.proxy-net.yml"],
     ["docker-compose.node.yml"],
     ["prod/docker-compose.yml"],
+    ["prod/docker-compose.yml", "prod/docker-compose.edge.yml"],
 ]
 ENV = "CMO_ADMIN_PASSWORD=x%s\nCMO_APP_PASSWORD=y%s\nCMO_ANNOUNCE_IP=127.0.0.1\nCMO_ADMIN_TOKEN=%s\n" % ("a" * 31, "b" * 31, "t" * 32)
 

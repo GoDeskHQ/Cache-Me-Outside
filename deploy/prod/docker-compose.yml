@@ -40,6 +40,10 @@ services:
       CMO_NODE_TOKEN_FILE: /run/secrets/node_token
       CMO_STRIPE_SECRET_KEY_FILE: /run/secrets/stripe_secret_key
       CMO_STRIPE_WEBHOOK_SECRET_FILE: /run/secrets/stripe_webhook_secret
+      CMO_MAIL_FROM: ${CMO_MAIL_FROM:-}
+      CMO_SMTP_HOST: ${CMO_SMTP_HOST:-}
+      CMO_SMTP_PORT: ${CMO_SMTP_PORT:-587}
+      CMO_SMTP_USER: ${CMO_SMTP_USER:-}
       CMO_SMTP_PASSWORD_FILE: /run/secrets/smtp_password
     secrets: [node_token, stripe_secret_key, stripe_webhook_secret, smtp_password]
     volumes:
@@ -119,10 +123,45 @@ services:
       cmo-server: {condition: service_healthy}
     networks: [cmo]
 
+  # Release self-updater (profile "self-update"; set COMPOSE_PROFILES in .env).
+  # Polls GitGoat Releases, pulls the release images by digest, backs up cmod
+  # data, recreates the three services, verifies through the public URL and
+  # rolls back on failure. It does nothing unless SELF_UPDATE_ENABLED=true.
+  # HOST_DEPLOY_DIR must be this folder's path as the Docker daemon sees it; it
+  # is mounted at the same path so Compose resolves relative paths correctly.
+  self-updater:
+    profiles: ["self-update"]
+    build: {context: ./self-update}
+    image: cmo-self-updater:local
+    restart: unless-stopped
+    init: true
+    security_opt: ["no-new-privileges:true"]
+    logging:
+      driver: json-file
+      options: {max-size: "10m", max-file: "3"}
+    environment:
+      SELF_UPDATE_ENABLED: ${SELF_UPDATE_ENABLED:-false}
+      SELF_UPDATE_CHANNEL: ${SELF_UPDATE_CHANNEL:-stable}
+      POLL_INTERVAL: ${SELF_UPDATE_POLL_INTERVAL:-300}
+      GITGOAT_TOKEN_FILE: /run/secrets/gitgoat_token
+      GITGOAT_REGISTRY_USER: ${GITGOAT_REGISTRY_USER:-Godeskadmin}
+      PUBLIC_BASE_URL: https://${CMO_DOMAIN:-cmo.example.com}
+      DEPLOY_DIR: ${HOST_DEPLOY_DIR:-/opt/cache-me-outside}
+      COMPOSE_PROJECT_NAME: ${CMO_PROJECT:-cmo-prod}
+      COMPOSE_FILES: ${CMO_COMPOSE_FILES:-docker-compose.yml}
+      NOTIFY_WEBHOOK_URL: ${SELF_UPDATE_NOTIFY_URL:-}
+    secrets: [gitgoat_token]
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock   # updater only; the app services never get the socket
+      - ${HOST_DEPLOY_DIR:-/opt/cache-me-outside}:${HOST_DEPLOY_DIR:-/opt/cache-me-outside}
+      - self-update-state:/state
+    networks: [self-update]
+
 volumes:
   cmod-data:
   server-data:
   agent-state:
+  self-update-state:
 
 secrets:
   node_token: {file: ./secrets/node_token}
@@ -134,6 +173,7 @@ secrets:
   cmo_app_user: {file: ./secrets/cmo_app_user}
   cmo_app_password: {file: ./secrets/cmo_app_password}
   agent_targets: {file: ./secrets/agent_targets.json}
+  gitgoat_token: {file: ./secrets/gitgoat_token}
 
 networks:
   cmo:
@@ -144,6 +184,12 @@ networks:
       driver: default
       config:
         - subnet: ${CMO_SUBNET:-10.242.64.0/24}
+  self-update:
+    name: ${CMO_UPDATER_NETWORK:-cmo-prod-updater}
+    ipam:
+      driver: default
+      config:
+        - subnet: ${CMO_UPDATER_SUBNET:-10.242.65.0/24}
   traefik:
     external: true
     name: ${TRAEFIK_NETWORK:-traefik}
