@@ -40,8 +40,14 @@ func TestEverySPARouteLoadsDirectly(t *testing.T) {
 	e := newEnv(t, nil)
 	e.s.WebDir = dir
 	c := e.client()
+	c.hc.CheckRedirect = func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }
+	admin := e.user("admin@cachemeoutside.co")
 	for r := range routes {
-		if got := c.do("GET", r, nil).code; got != http.StatusOK {
+		who := c
+		if strings.HasPrefix(r, "/admin") {
+			who = admin // admin pages are served only to a signed-in admin
+		}
+		if got := who.do("GET", r, nil).code; got != http.StatusOK {
 			t.Errorf("GET %s = %d, want 200", r, got)
 		}
 		if !isSPARoute(r) {
@@ -49,8 +55,12 @@ func TestEverySPARouteLoadsDirectly(t *testing.T) {
 		}
 	}
 	for _, miss := range []string{"/does-not-exist", "/app/nope", "/admin/secret", "/app/instances/xyz"} {
-		if got := c.do("GET", miss, nil).code; got != http.StatusNotFound {
-			t.Errorf("GET %s = %d, want 404", miss, got)
+		want := http.StatusNotFound
+		if strings.HasPrefix(miss, "/admin") {
+			want = http.StatusSeeOther // unknown admin paths send anonymous visitors to sign in
+		}
+		if got := c.do("GET", miss, nil).code; got != want {
+			t.Errorf("GET %s = %d, want %d", miss, got, want)
 		}
 	}
 }

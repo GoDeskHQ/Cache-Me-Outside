@@ -21,10 +21,14 @@ code() { curl -s -o "$TMP/body" -w '%{http_code}' "$BASE$1"; }
 
 [ "$(code /api/health)" = 200 ] || fail "/api/health status"
 [ "$(cat "$TMP/body")" = '{"status":"ok"}' ] || fail "/api/health body: $(cat "$TMP/body")"
-for p in / /login /register /pricing /contact /privacy /terms /security /app /app/memory /admin /admin/audit; do
+for p in / /login /register /pricing /contact /privacy /terms /security /app /app/memory; do
   [ "$(code "$p")" = 200 ] || fail "$p status"
   grep -q 'id="root"' "$TMP/body" || fail "$p is not the app shell"
   if grep -q '/src/main' "$TMP/body"; then fail "$p serves an unbuilt shell"; fi
+done
+for p in /admin /admin/audit; do
+  c=$(curl -s -o /dev/null -w '%{http_code} %{redirect_url}' "$BASE$p")
+  case "$c" in "303 $BASE/login"*) ;; *) fail "$p must redirect anonymous visitors to /login (got: $c)" ;; esac
 done
 JS=$(grep -o '/assets/index-[A-Za-z0-9_-]*\.js' "$TMP/body" | head -1)
 CSS=$(grep -o '/assets/index-[A-Za-z0-9_-]*\.css' "$TMP/body" | head -1)

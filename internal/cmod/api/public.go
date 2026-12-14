@@ -35,25 +35,33 @@ type legalDoc struct {
 const legalUpdated = "2026-12-12"
 
 func (s *Server) privacy(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, legalDoc{Title: "Privacy Policy", Updated: legalUpdated, Sections: []section{
+	writeJSON(w, http.StatusOK, s.privacyDoc())
+}
+
+func (s *Server) privacyDoc() legalDoc {
+	return legalDoc{Title: "Privacy Policy", Updated: legalUpdated, Sections: []section{
 		{"What we collect", "Account email, a password hash (never the password), billing status from our payment processor, and the configuration of the cache instances you create. If you opt in to text messages we store your phone number and the time and IP address of your consent."},
 		{"Payments", "Card details are entered on our payment processor's hosted pages or fields and never reach our servers."},
 		{"Analytics", "We record page views and click positions per page without cookies, IP addresses or user identifiers, and we honour Do Not Track and Global Privacy Control signals by recording nothing."},
 		{"Contact form", "Messages you send through the contact form are kept in our customer records so we can reply."},
 		{"Your choices", "You can change text-message consent, two-factor settings and API tokens from your account at any time, and ask us to delete your account and data."},
 		{"Security", "Report security issues as described in /.well-known/security.txt."},
-	}})
+	}}
 }
 
 func (s *Server) terms(w http.ResponseWriter, r *http.Request) {
-	writeJSON(w, http.StatusOK, legalDoc{Title: "Terms of Service", Updated: legalUpdated, Sections: []section{
+	writeJSON(w, http.StatusOK, s.termsDoc())
+}
+
+func (s *Server) termsDoc() legalDoc {
+	return legalDoc{Title: "Terms of Service", Updated: legalUpdated, Sections: []section{
 		{"Service", "Cache Me Outside provides managed Redis-compatible cache instances. You are responsible for the data you store and for keeping your credentials and API tokens secret."},
 		{"Acceptable use", "Do not use the service for unlawful content, to attack other systems, or to exceed your plan's resources on purpose."},
 		{"Billing", "Paid plans are billed through our payment processor. Coupons apply as stated when redeemed and may be limited in uses."},
 		{"SMS messaging terms", "Text messages are sent only if you opt in by checking the text-message consent box. Messages are account and service notifications; frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help at any time. Consent is not a condition of purchase. We store your consent flag, its time and the IP address it came from, and we do not sell or share mobile numbers or consent data with third parties for marketing."},
 		{"Availability and liability", "The service is provided as is, to the extent the law allows, without guarantees beyond any written service level agreement."},
 		{"Changes", "We may update these terms; the date above shows the latest revision."},
-	}})
+	}}
 }
 
 func (s *Server) securityTxt(w http.ResponseWriter, r *http.Request) {

@@ -3,6 +3,12 @@
 // switch it off entirely.
 import { PUBLIC_ROUTES } from "./router";
 
+// index.html loads /traffic.js, which records the same events; when it is
+// present the bundle does not record them again.
+export function externalBeacon(doc: { querySelector(sel: string): unknown } | undefined = typeof document === "undefined" ? undefined : document): boolean {
+  return !!doc && !!doc.querySelector('script[src="/traffic.js"]');
+}
+
 export function trackingAllowed(nav: { doNotTrack?: string | null; globalPrivacyControl?: boolean } = navigator as any): boolean {
   return !(nav.doNotTrack === "1" || nav.globalPrivacyControl === true);
 }
@@ -21,7 +27,7 @@ function send(body: object) {
 const isPublic = (p: string) => PUBLIC_ROUTES.includes(p);
 
 export function pageview(path: string) {
-  if (!trackingAllowed() || !isPublic(path)) return;
+  if (externalBeacon() || !trackingAllowed() || !isPublic(path)) return;
   send({ kind: "pageview", path, vw: innerWidth, vh: innerHeight });
 }
 
@@ -31,7 +37,7 @@ export function installClickBeacon() {
   installed = true;
   document.addEventListener("click", (e) => {
     const path = location.pathname;
-    if (!trackingAllowed() || !isPublic(path)) return;
+    if (externalBeacon() || !trackingAllowed() || !isPublic(path)) return;
     const d = document.documentElement;
     const pt = clickPoint(e.pageX, e.pageY, d.scrollWidth, d.scrollHeight);
     send({ kind: "click", path, vw: innerWidth, vh: innerHeight, ...pt });

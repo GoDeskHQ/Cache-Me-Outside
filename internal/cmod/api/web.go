@@ -2,6 +2,7 @@ package api
 
 import (
 	"net/http"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -53,6 +54,10 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Security-Policy", WebCSP)
 	clean := path.Clean("/" + p)
+	if clean == "/robots.txt" || clean == "/sitemap.xml" {
+		s.crawlFile(w, r, clean)
+		return
+	}
 	if clean != "/" && !strings.HasSuffix(clean, "/index.html") {
 		f := filepath.Join(s.WebDir, filepath.FromSlash(clean))
 		if st, err := os.Stat(f); err == nil && st.Mode().IsRegular() {
@@ -72,10 +77,32 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// The admin pages' shell is served only to a signed-in admin. Everyone
+	// else is sent to sign in (or told they have no access); the admin API
+	// is gated separately by s.admin.
+	if clean == "/admin" || strings.HasPrefix(clean, "/admin/") {
+		if ok, signedIn := s.adminPageAllowed(r); !ok {
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("X-Robots-Tag", "noindex, nofollow")
+			if !signedIn {
+				http.Redirect(w, r, "/login?next="+url.QueryEscape(clean), http.StatusSeeOther)
+				return
+			}
+			w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+			http.Error(w, "admin only", http.StatusForbidden)
+			return
+		}
+	}
 	index, err := os.ReadFile(filepath.Join(s.WebDir, "index.html"))
 	if err != nil {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
+	}
+	// Policy pages carry their text in the HTML itself, so crawlers and
+	// clients without JavaScript see the real policy; the app replaces it
+	// with the same content when it starts.
+	if doc, ok := s.policyDoc(clean); ok {
+		index = []byte(strings.Replace(string(index), `<div id="root" data-shell="cmo"></div>`, `<div id="root" data-shell="cmo">`+doc+`</div>`, 1))
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
