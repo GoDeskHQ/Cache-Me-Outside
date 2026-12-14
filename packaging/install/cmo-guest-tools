@@ -1,0 +1,45 @@
+#!/bin/sh
+# cmo-guest-tools: install the right guest agent for the hypervisor this VM
+# runs on, and print tuning advice. Containers are skipped (the host's agent
+# covers them).
+#
+#   cmo-guest-tools detect     print hypervisor and the package it needs
+#   cmo-guest-tools install    install and enable that package (apt or dnf)
+set -eu
+
+vendor="$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null || true)"
+product="$(cat /sys/class/dmi/id/product_name 2>/dev/null || true)"
+asset="$(cat /sys/class/dmi/id/chassis_asset_tag 2>/dev/null || true)"
+container="$(systemd-detect-virt --container 2>/dev/null || echo none)"
+
+hv=none pkg="" svc=""
+case "$vendor $product" in
+  *"Amazon EC2"*) hv=aws pkg="" ;;
+  *"Google"*) hv=gcp pkg=google-guest-agent svc=google-guest-agent ;;
+  *Microsoft*)
+    if [ "$asset" = "7783-7084-3265-9085-8269-3286-77" ]; then hv=azure pkg=waagent svc=walinuxagent; else hv=hyperv pkg=hyperv-daemons svc=hv-kvp-daemon; fi ;;
+  *VMware*) hv=vmware pkg=open-vm-tools svc=open-vm-tools ;;
+  *Nutanix*|*AHV*) hv=nutanix-ahv pkg=qemu-guest-agent svc=qemu-guest-agent ;;
+  *Xen*|*"HVM domU"*) hv=xen pkg=xe-guest-utilities svc=xe-linux-distribution ;;
+  *QEMU*|*KVM*|*"Standard PC"*|*Proxmox*) hv=kvm pkg=qemu-guest-agent svc=qemu-guest-agent ;;
+esac
+[ -r /sys/hypervisor/type ] && [ "$(cat /sys/hypervisor/type)" = xen ] && [ "$hv" = none ] && hv=xen pkg=xe-guest-utilities svc=xe-linux-distribution
+
+case "${1:-detect}" in
+  detect)
+    echo "hypervisor=$hv container=$container package=${pkg:-none}" ;;
+  install)
+    if [ "$container" != none ]; then echo "container ($container): no guest agent needed"; exit 0; fi
+    if [ -z "$pkg" ]; then echo "$hv: no guest agent package needed"; exit 0; fi
+    if command -v apt-get >/dev/null 2>&1; then
+      # Debian ships Hyper-V daemons as hyperv-daemons and the Azure agent as waagent.
+      DEBIAN_FRONTEND=noninteractive apt-get install -y "$pkg"
+    elif command -v dnf >/dev/null 2>&1; then
+      case "$pkg" in hyperv-daemons|open-vm-tools|qemu-guest-agent) dnf install -y "$pkg" ;; waagent) dnf install -y WALinuxAgent ;; *) dnf install -y "$pkg" ;; esac
+    else
+      echo "no apt-get or dnf; install $pkg by hand" >&2; exit 1
+    fi
+    if [ -d /run/systemd/system ] && [ -n "$svc" ]; then systemctl enable --now "$svc" 2>/dev/null || true; fi
+    echo "installed $pkg for $hv" ;;
+  *) echo "usage: cmo-guest-tools detect|install" >&2; exit 2 ;;
+esac

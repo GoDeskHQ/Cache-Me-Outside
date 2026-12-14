@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"github.com/GoDeskHQ/Cache-Me-Outside/internal/platform"
 	"io"
 	"log/slog"
 	"net/http"
@@ -81,6 +82,11 @@ type Agent struct {
 	Prov Provider
 	HTTP *http.Client
 	Log  *slog.Logger
+	// Platform is this host as detected at start (hypervisor, container,
+	// memory limits, tuning advice); sent with every heartbeat.
+	Platform *platform.Info
+	// Guard notices live-migration and pause stuns so cmod can hold alarms.
+	Guard *platform.StunGuard
 }
 
 func (a *Agent) client() *http.Client {
@@ -200,7 +206,18 @@ func (a *Agent) snapshots(ctx context.Context, ds []Desired, reqs []SnapshotRequ
 var idRe = regexp.MustCompile("^[A-Za-z0-9_-]{1,64}$")
 
 func (a *Agent) heartbeat(ctx context.Context, healthy bool) error {
-	return a.call(ctx, http.MethodPost, "/api/nodes/heartbeat", map[string]any{"name": a.Cfg.NodeName, "version": a.Cfg.Version, "healthy": healthy}, nil)
+	body := map[string]any{"name": a.Cfg.NodeName, "version": a.Cfg.Version, "healthy": healthy}
+	if a.Platform != nil {
+		body["platform"] = a.Platform
+	}
+	if a.Guard != nil {
+		d, _, n := a.Guard.Last()
+		body["settling"] = a.Guard.Settling()
+		if n > 0 {
+			body["last_stun_ms"] = d.Milliseconds()
+		}
+	}
+	return a.call(ctx, http.MethodPost, "/api/nodes/heartbeat", body, nil)
 }
 
 // RuntimeConfig is written per instance for the instance's encryption sidecar.

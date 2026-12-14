@@ -65,6 +65,11 @@ var migrations = []migration{
 		"CREATE TABLE memory_checkpoints (id TEXT PRIMARY KEY, bank_id TEXT NOT NULL REFERENCES memory_banks(id) ON DELETE CASCADE, name TEXT NOT NULL, count INTEGER NOT NULL, created_at BIGINT NOT NULL)",
 		"CREATE TABLE memory_locks (bank_id TEXT NOT NULL REFERENCES memory_banks(id) ON DELETE CASCADE, name TEXT NOT NULL, owner TEXT NOT NULL, token TEXT NOT NULL, expires_at BIGINT NOT NULL, PRIMARY KEY (bank_id, name))",
 	}},
+	{9, "node platform and migration settling", []string{
+		"ALTER TABLE nodes ADD COLUMN platform TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE nodes ADD COLUMN settling_until BIGINT NOT NULL DEFAULT 0",
+		"ALTER TABLE nodes ADD COLUMN last_stun_ms BIGINT NOT NULL DEFAULT 0",
+	}},
 }
 
 // Migrate applies every pending migration, each in its own transaction.

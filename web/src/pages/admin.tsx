@@ -165,7 +165,7 @@ export function Ops() {
         </div>
         <div className="cols">
           <section className="surface form"><h2>Nodes</h2>
-            <ul className="list">{data.nodes.list.map((n: any) => <li key={n.name}><span><strong>{n.name}</strong> · {n.version}</span><span className={"pill pill--" + (n.healthy && !n.stale ? "running" : "stopped")}>{n.stale ? "stale" : n.healthy ? "healthy" : "unhealthy"}</span></li>)}
+            <ul className="list">{data.nodes.list.map((n: any) => <li key={n.name}><span><strong>{n.name}</strong> · {n.version}{n.platform ? " · " + n.platform.hypervisor + (n.platform.container !== "none" ? "/" + n.platform.container : "") + " · " + Math.round(n.platform.memory.effective_bytes / 1048576) + " MB usable" + (n.platform.advice.length ? " · " + n.platform.advice.length + " tuning notes" : "") : ""}{n.settling ? " · settling after migration" : ""}</span><span className={"pill pill--" + (n.healthy && !n.stale ? "running" : "stopped")}>{n.stale ? "stale" : n.healthy ? "healthy" : "unhealthy"}</span></li>)}
               {data.nodes.list.length === 0 && <li className="empty">No node has reported in yet.</li>}</ul>
           </section>
           <section className="surface form"><h2>Updates</h2>

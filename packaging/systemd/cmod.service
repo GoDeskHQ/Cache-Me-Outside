@@ -1,0 +1,31 @@
+[Unit]
+Description=Cache Me Outside control plane (cmod)
+Documentation=https://cachemeoutside.co/docs
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+Type=simple
+EnvironmentFile=/etc/cmod/environment
+ExecStart=/usr/local/bin/cmod serve
+Restart=on-failure
+RestartSec=5s
+DynamicUser=no
+User=cmod
+Group=cmod
+StateDirectory=cmod
+Environment=CMO_DATABASE_URL=sqlite:///var/lib/cmod/cmod.db
+# Hardening that also works inside unprivileged Proxmox LXC containers. Options
+# that need mount namespaces the container may not grant (PrivateDevices,
+# ProtectKernelModules, ProtectClock) are left out on purpose.
+NoNewPrivileges=yes
+ProtectSystem=full
+ProtectHome=yes
+PrivateTmp=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+AmbientCapabilities=
+
+[Install]
+WantedBy=multi-user.target

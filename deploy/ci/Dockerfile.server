@@ -6,6 +6,7 @@
 #   docker build -f deploy/ci/Dockerfile.server --target cmod .
 #   docker build -f deploy/ci/Dockerfile.server --target cmod-web-smoke .
 FROM debian:bookworm AS base
+ENV GOPROXY="https://proxy.golang.org|direct"
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
         build-essential ca-certificates curl git libssl-dev pkg-config procps python3 tcl tcl8.6 tclx8.4 \
@@ -54,13 +55,17 @@ FROM base AS cmod
 ENV GOTOOLCHAIN=local CGO_ENABLED=1
 WORKDIR /src/cmod
 COPY go.mod go.sum ./
-RUN go mod download && go mod verify
+# Module downloads retry with backoff and fall back to direct VCS fetches when
+# the module proxy times out (a TLS handshake timeout failed a CI run once).
+RUN for i in 1 2 3 4 5; do go mod download && break; [ "$i" = 5 ] && exit 1; echo "go mod download failed (attempt $i); retrying in $((i * 10))s" >&2; sleep $((i * 10)); done \
+    && go mod verify
 COPY cmd/cmod ./cmd/cmod
 COPY cmd/cmo ./cmd/cmo
 COPY cmd/cmo-agent ./cmd/cmo-agent
 COPY internal/cmod ./internal/cmod
 COPY internal/cmo ./internal/cmo
 COPY internal/agent ./internal/agent
+COPY internal/platform ./internal/platform
 COPY internal/resp ./internal/resp
 COPY internal/compat ./internal/compat
 COPY internal/migrate ./internal/migrate
@@ -86,13 +91,17 @@ FROM base AS release-bins
 ENV GOTOOLCHAIN=local CGO_ENABLED=0
 WORKDIR /src/cmod
 COPY go.mod go.sum ./
-RUN go mod download && go mod verify
+# Module downloads retry with backoff and fall back to direct VCS fetches when
+# the module proxy times out (a TLS handshake timeout failed a CI run once).
+RUN for i in 1 2 3 4 5; do go mod download && break; [ "$i" = 5 ] && exit 1; echo "go mod download failed (attempt $i); retrying in $((i * 10))s" >&2; sleep $((i * 10)); done \
+    && go mod verify
 COPY cmd/cmod ./cmd/cmod
 COPY cmd/cmo ./cmd/cmo
 COPY cmd/cmo-agent ./cmd/cmo-agent
 COPY internal/cmod ./internal/cmod
 COPY internal/cmo ./internal/cmo
 COPY internal/agent ./internal/agent
+COPY internal/platform ./internal/platform
 COPY internal/resp ./internal/resp
 COPY internal/compat ./internal/compat
 COPY internal/migrate ./internal/migrate
@@ -124,7 +133,9 @@ FROM base AS cmod-web-smoke
 ENV GOTOOLCHAIN=local
 WORKDIR /src/cmod
 COPY go.mod go.sum ./
-RUN go mod download
+# Module downloads retry with backoff and fall back to direct VCS fetches when
+# the module proxy times out (a TLS handshake timeout failed a CI run once).
+RUN for i in 1 2 3 4 5; do go mod download && break; [ "$i" = 5 ] && exit 1; echo "go mod download failed (attempt $i); retrying in $((i * 10))s" >&2; sleep $((i * 10)); done
 COPY cmd/cmod ./cmd/cmod
 COPY internal/cmod ./internal/cmod
 COPY internal/compat ./internal/compat

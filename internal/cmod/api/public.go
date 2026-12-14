@@ -1,6 +1,7 @@
 package api
 
 import (
+	"encoding/json"
 	"fmt"
 	"net/http"
 	"strings"
@@ -156,6 +157,11 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		Name    string `json:"name"`
 		Version string `json:"version"`
 		Healthy bool   `json:"healthy"`
+		// Platform, Settling and LastStunMs come from cmo-agent's host
+		// detection and stun guard.
+		Platform   json.RawMessage `json:"platform"`
+		Settling   bool            `json:"settling"`
+		LastStunMs int64           `json:"last_stun_ms"`
 	}
 	if !decode(w, r, &in) {
 		return
@@ -164,7 +170,17 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid node name or version")
 		return
 	}
-	if err := s.DB.Heartbeat(r.Context(), store.Node{Name: in.Name, Version: in.Version, Healthy: in.Healthy}); err != nil {
+	if len(in.Platform) > 16<<10 || (len(in.Platform) > 0 && !json.Valid(in.Platform)) || in.LastStunMs < 0 {
+		writeErr(w, http.StatusBadRequest, "invalid platform report")
+		return
+	}
+	n := store.Node{Name: in.Name, Version: in.Version, Healthy: in.Healthy, Platform: in.Platform, LastStunMs: in.LastStunMs}
+	if in.Settling {
+		// Hold alarms for this node's instances while it settles after a live
+		// migration or pause.
+		n.SettlingUntil = time.Now().Add(90 * time.Second).Unix()
+	}
+	if err := s.DB.Heartbeat(r.Context(), n); err != nil {
 		s.storeErr(w, err)
 		return
 	}

@@ -9,11 +9,16 @@
 //	CMO_AGENT_STATE    directory for per-instance runtime config (default /var/lib/cmo-agent)
 //	CMO_AGENT_INTERVAL reconcile interval (default 15s)
 //	CMO_ENCRYPTOGLYPH_URL  key service URL handed to instances with encryption at rest
+//
+// "cmo-agent platform" prints the detected hypervisor, container, memory
+// limits and tuning advice as JSON.
 package main
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
+	"github.com/GoDeskHQ/Cache-Me-Outside/internal/platform"
 	"log/slog"
 	"net/url"
 	"os"
@@ -58,6 +63,11 @@ func main() {
 		fmt.Println(version)
 		return
 	}
+	if len(os.Args) > 1 && os.Args[1] == "platform" {
+		b, _ := json.MarshalIndent(platform.Detect("/"), "", "  ")
+		fmt.Println(string(b))
+		return
+	}
 	if len(os.Args) > 1 && os.Args[1] == "healthcheck" {
 		iv, _ := time.ParseDuration(env("CMO_AGENT_INTERVAL", "15s"))
 		if err := agent.Healthy(env("CMO_AGENT_STATE", "/var/lib/cmo-agent"), 3*iv+30*time.Second); err != nil {
@@ -92,7 +102,15 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	a := &agent.Agent{Cfg: cfg, Prov: &agent.RedisProvider{Targets: targets}, Log: log}
-	log.Info("cmo-agent starting", "node", cfg.NodeName, "instances", len(targets))
+	pi := platform.Detect("/")
+	guard := &platform.StunGuard{Interval: time.Second}
+	go guard.Run(ctx.Done(), func(d time.Duration) {
+		log.Warn("host stun detected (live migration, pause or overload); holding alarms", "stun_ms", d.Milliseconds())
+	})
+	a := &agent.Agent{Cfg: cfg, Prov: &agent.RedisProvider{Targets: targets}, Log: log, Platform: &pi, Guard: guard}
+	log.Info("cmo-agent starting", "node", cfg.NodeName, "instances", len(targets), "hypervisor", pi.Hypervisor, "container", pi.Container, "memory_bytes", pi.Memory.Effective)
+	for _, adv := range pi.Advice {
+		log.Warn("platform advice", "advice", adv)
+	}
 	_ = a.Run(ctx)
 }

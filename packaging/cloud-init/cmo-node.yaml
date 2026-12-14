@@ -1,0 +1,27 @@
+#cloud-config
+# Cloud-init for a Cache Me Outside node VM on any hypervisor (Proxmox VE,
+# KVM/libvirt, Nutanix AHV, XCP-ng, VMware with the OVF datasource, Hyper-V,
+# AWS, Azure, GCP). It installs the guest agent that matches the hypervisor,
+# turns on time sync, and starts cmo-agent when the image carries it.
+# Fill in CMO_SERVER_URL and the node token before first boot; the token is a
+# secret, so pass it through your platform's secret store where one exists.
+package_update: true
+packages:
+  - ca-certificates
+  - chrony
+write_files:
+  - path: /etc/cmo-agent/environment
+    permissions: "0640"
+    content: |
+      CMO_SERVER_URL=https://cmod.example.invalid
+      CMO_NODE_TOKEN=replace-with-the-node-token
+  - path: /etc/sysctl.d/90-cmo.conf
+    content: |
+      vm.overcommit_memory = 1
+      vm.swappiness = 1
+      net.core.somaxconn = 4096
+runcmd:
+  - [ sh, -c, "test -x /usr/local/sbin/cmo-guest-tools && /usr/local/sbin/cmo-guest-tools install || true" ]
+  - [ sysctl, --system ]
+  - [ systemctl, enable, --now, chrony ]
+  - [ sh, -c, "test -x /usr/local/bin/cmo-agent && chgrp cmo-agent /etc/cmo-agent/environment && systemctl enable --now cmo-agent || true" ]

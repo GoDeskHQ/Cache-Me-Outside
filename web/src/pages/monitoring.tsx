@@ -5,7 +5,28 @@ import { Link } from "../router";
 
 type Sample = { t: number; ops_per_sec: number; used_memory_bytes: number; hit_ratio: number; connected_clients: number; latency_ms: number };
 type Row = { id: string; name: string; status: string; health: string; source: string; encryption: string; tls: boolean; max_memory_bytes: number; used_memory_bytes: number; keys: number; ops_per_sec: number; hit_ratio: number; connected_clients: number; latency_ms: number; reachable: boolean; info?: Record<string, string>; slowlog: { id: number; at: number; duration_us: number; command: string[] }[]; series: Sample[] };
-type Overview = { generated_at: number; totals: { instances: number; running: number; used_memory_bytes: number; max_memory_bytes: number; keys: number; connected_clients: number; ops_per_sec: number }; instances: Row[]; memory_service: { health: string; banks: number; encrypted: boolean }; alerts: { level: string; instance: string; message: string }[] };
+type Overview = { generated_at: number; totals: { instances: number; running: number; used_memory_bytes: number; max_memory_bytes: number; keys: number; connected_clients: number; ops_per_sec: number }; instances: Row[]; memory_service: { health: string; banks: number; encrypted: boolean }; alerts: { level: string; instance: string; message: string }[]; hosts?: Host[] };
+type Host = { name: string; healthy: boolean; settling: boolean; last_stun_ms?: number; platform?: { hypervisor: string; container: string; privileged?: boolean; cpus: number; clock_source?: string; balloon?: string; memory: { effective_bytes: number; source: string; lxcfs: boolean }; guest_agent: { name?: string; installed: boolean }; advice: string[] } };
+const HV: Record<string, string> = { kvm: "KVM/QEMU", proxmox: "Proxmox VE", vmware: "VMware vSphere/ESXi", hyperv: "Microsoft Hyper-V", xen: "Xen/XCP-ng", "nutanix-ahv": "Nutanix AHV", aws: "AWS (Nitro)", azure: "Microsoft Azure", gcp: "Google Cloud", virtualbox: "VirtualBox", none: "Bare metal", unknown: "Unknown hypervisor" };
+
+/** Hosts behind the user's instances: hypervisor, container, memory and tuning advice from cmo-agent. */
+export function Hosts({ hosts }: { hosts: Host[] }) {
+  return (
+    <section className="surface stack" aria-labelledby="hosts-h">
+      <h2 id="hosts-h">Hosts and hypervisors</h2>
+      <ul className="list">
+        {hosts.map((h) => { const p = h.platform; return (
+          <li key={h.name} className="stack">
+            <span className="row row--between"><span><strong>{h.name}</strong> · {p ? HV[p.hypervisor] ?? p.hypervisor : "not reported"}{p && p.container !== "none" ? " · " + p.container.toUpperCase() + (p.privileged === undefined ? "" : p.privileged ? " (privileged)" : " (unprivileged)") : ""}</span>
+              <span className={"pill pill--" + (h.settling ? "pending" : h.healthy ? "running" : "stopped")}>{h.settling ? "migrating" : h.healthy ? "healthy" : "unhealthy"}</span></span>
+            {p && <span className="fine">{mb(p.memory.effective_bytes)} usable ({p.memory.source}{p.memory.lxcfs ? ", lxcfs" : ""}) · {p.cpus} vCPU{p.clock_source ? " · clock " + p.clock_source : ""}{p.balloon ? " · balloon " + p.balloon : ""}{p.guest_agent.name ? " · " + p.guest_agent.name + (p.guest_agent.installed ? " installed" : " missing") : ""}{h.last_stun_ms ? " · last stun " + (h.last_stun_ms / 1000).toFixed(1) + " s" : ""}</span>}
+            {p && p.advice.length > 0 && <ul className="fine">{p.advice.map((a, k) => <li key={k}>{a}</li>)}</ul>}
+          </li>); })}
+        {hosts.length === 0 && <li className="empty">No host has reported yet. Hosts appear once cmo-agent on a node reports an instance of yours.</li>}
+      </ul>
+    </section>
+  );
+}
 
 const mb = (b: number) => (b / 1048576).toFixed(b < 10485760 ? 1 : 0) + " MB";
 const tone = (h: string) => (h === "healthy" ? "running" : h === "stopped" ? "stopped" : "pending");
@@ -118,7 +139,8 @@ export function Monitoring() {
               {row.slowlog.length === 0 && <li className="empty">{row.info ? "No slow commands logged." : "Enter credentials to read the slowlog."}</li>}
             </ul>
           </section>
-          <section className="surface form">
+          {data && <Hosts hosts={data.hosts ?? []} />}
+      <section className="surface form">
             <h2>Alerts</h2>
             <ul className="list">
               {data?.alerts.map((a, k) => <li key={k}><span><span className={"pill pill--" + (a.level === "critical" ? "stopped" : "pending")}>{a.level}</span> <strong>{a.instance}</strong> {a.message}</span></li>)}
