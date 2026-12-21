@@ -50,6 +50,11 @@ type Config struct {
 
 	EncryptoglyphURL   string
 	EncryptoglyphToken string
+	EncryptoglyphKeyID string
+
+	SnapshotWebhookSecret        string
+	SnapshotWebhookSecrets       map[string]string
+	SnapshotWebhookReplaySeconds int64
 
 	SelfUpdateEnabled bool
 	ReleaseChannel    string
@@ -101,40 +106,44 @@ func Load(env Getenv) (Config, error) {
 		return strings.TrimSpace(env(k))
 	}
 	c := Config{
-		Listen:                 get("CMO_LISTEN", "127.0.0.1:8080"),
-		DatabaseURL:            get("CMO_DATABASE_URL", "sqlite://data/cmod.db"),
-		PublicURL:              strings.TrimRight(get("CMO_PUBLIC_URL", ""), "/"),
-		AdminEmail:             NormalizeEmail(get("CMO_ADMIN_EMAIL", "admin@cachemeoutside.co")),
-		SecurityContact:        get("CMO_SECURITY_CONTACT", "mailto:security@godesk.io"),
-		SecureCookies:          get("CMO_SECURE_COOKIES", "true") != "false",
-		TrustProxy:             get("CMO_TRUST_PROXY", "false") == "true",
-		MailFrom:               get("CMO_MAIL_FROM", "donotreply@cachemeoutside.co"),
-		SMTPHost:               get("CMO_SMTP_HOST", ""),
-		SMTPPort:               get("CMO_SMTP_PORT", "587"),
-		SMTPUser:               get("CMO_SMTP_USER", ""),
-		SMTPPassword:           secret("CMO_SMTP_PASSWORD"),
-		StripeSecretKey:        secret("CMO_STRIPE_SECRET_KEY"),
-		StripePublishableKey:   get("CMO_STRIPE_PUBLISHABLE_KEY", ""),
-		StripeWebhookSecret:    secret("CMO_STRIPE_WEBHOOK_SECRET"),
-		StripePrices:           map[string]string{},
-		PlanPriceCents:         map[string]int64{},
-		Currency:               strings.ToLower(get("CMO_CURRENCY", "usd")),
-		PaymentBackupGateway:   strings.ToLower(get("PAYMENT_BACKUP_GATEWAY", "")),
-		NMISecurityKey:         secret("CMO_NMI_SECURITY_KEY"),
-		NMITokenizationKey:     get("CMO_NMI_TOKENIZATION_KEY", ""),
-		NodeToken:              secret("CMO_NODE_TOKEN"),
-		EncryptoglyphURL:       strings.TrimRight(get("CMO_ENCRYPTOGLYPH_URL", ""), "/"),
-		EncryptoglyphToken:     secret("CMO_ENCRYPTOGLYPH_TOKEN"),
-		SelfUpdateEnabled:      get("SELF_UPDATE_ENABLED", "false") == "true",
-		ReleaseChannel:         get("CMO_RELEASE_CHANNEL", "stable"),
-		ReleaseVersion:         get("CMO_RELEASE_VERSION", ""),
-		WebDir:                 get("CMO_WEB_DIR", ""),
-		InstanceHost:           get("CMO_INSTANCE_HOST", ""),
-		InstanceTLS:            get("CMO_INSTANCE_TLS", "true") != "false",
-		MemoryKey:              secret("CMO_MEMORY_KEY"),
-		MigrateAllowPrivate:    get("CMO_MIGRATE_ALLOW_PRIVATE", "false") == "true",
-		HypervisorAllowPrivate: get("CMO_HYPERVISOR_ALLOW_PRIVATE", "false") == "true",
-		HypervisorAllowHTTP:    get("CMO_HYPERVISOR_ALLOW_HTTP", "false") == "true",
+		Listen:                       get("CMO_LISTEN", "127.0.0.1:8080"),
+		DatabaseURL:                  get("CMO_DATABASE_URL", "sqlite://data/cmod.db"),
+		PublicURL:                    strings.TrimRight(get("CMO_PUBLIC_URL", ""), "/"),
+		AdminEmail:                   NormalizeEmail(get("CMO_ADMIN_EMAIL", "admin@cachemeoutside.co")),
+		SecurityContact:              get("CMO_SECURITY_CONTACT", "mailto:security@godesk.io"),
+		SecureCookies:                get("CMO_SECURE_COOKIES", "true") != "false",
+		TrustProxy:                   get("CMO_TRUST_PROXY", "false") == "true",
+		MailFrom:                     get("CMO_MAIL_FROM", "donotreply@cachemeoutside.co"),
+		SMTPHost:                     get("CMO_SMTP_HOST", ""),
+		SMTPPort:                     get("CMO_SMTP_PORT", "587"),
+		SMTPUser:                     get("CMO_SMTP_USER", ""),
+		SMTPPassword:                 secret("CMO_SMTP_PASSWORD"),
+		StripeSecretKey:              secret("CMO_STRIPE_SECRET_KEY"),
+		StripePublishableKey:         get("CMO_STRIPE_PUBLISHABLE_KEY", ""),
+		StripeWebhookSecret:          secret("CMO_STRIPE_WEBHOOK_SECRET"),
+		StripePrices:                 map[string]string{},
+		PlanPriceCents:               map[string]int64{},
+		Currency:                     strings.ToLower(get("CMO_CURRENCY", "usd")),
+		PaymentBackupGateway:         strings.ToLower(get("PAYMENT_BACKUP_GATEWAY", "")),
+		NMISecurityKey:               secret("CMO_NMI_SECURITY_KEY"),
+		NMITokenizationKey:           get("CMO_NMI_TOKENIZATION_KEY", ""),
+		NodeToken:                    secret("CMO_NODE_TOKEN"),
+		EncryptoglyphURL:             strings.TrimRight(get("CMO_ENCRYPTOGLYPH_URL", ""), "/"),
+		EncryptoglyphToken:           secret("CMO_ENCRYPTOGLYPH_TOKEN"),
+		EncryptoglyphKeyID:           get("CMO_ENCRYPTOGLYPH_KEY_ID", ""),
+		SnapshotWebhookSecret:        secret("CMO_SNAPSHOT_WEBHOOK_SECRET"),
+		SnapshotWebhookSecrets:       map[string]string{},
+		SnapshotWebhookReplaySeconds: 300,
+		SelfUpdateEnabled:            get("SELF_UPDATE_ENABLED", "false") == "true",
+		ReleaseChannel:               get("CMO_RELEASE_CHANNEL", "stable"),
+		ReleaseVersion:               get("CMO_RELEASE_VERSION", ""),
+		WebDir:                       get("CMO_WEB_DIR", ""),
+		InstanceHost:                 get("CMO_INSTANCE_HOST", ""),
+		InstanceTLS:                  get("CMO_INSTANCE_TLS", "true") != "false",
+		MemoryKey:                    secret("CMO_MEMORY_KEY"),
+		MigrateAllowPrivate:          get("CMO_MIGRATE_ALLOW_PRIVATE", "false") == "true",
+		HypervisorAllowPrivate:       get("CMO_HYPERVISOR_ALLOW_PRIVATE", "false") == "true",
+		HypervisorAllowHTTP:          get("CMO_HYPERVISOR_ALLOW_HTTP", "false") == "true",
 	}
 	if _, err := fmt.Sscan(get("CMO_INSTANCE_PORT", "6379"), &c.InstancePort); err != nil || c.InstancePort < 1 || c.InstancePort > 65535 {
 		errs = append(errs, fmt.Errorf("CMO_INSTANCE_PORT must be 1-65535"))
@@ -168,6 +177,29 @@ func Load(env Getenv) (Config, error) {
 	}
 	if c.EncryptoglyphURL != "" && !strings.HasPrefix(c.EncryptoglyphURL, "https://") && !strings.HasPrefix(c.EncryptoglyphURL, "http://127.0.0.1") && !strings.HasPrefix(c.EncryptoglyphURL, "http://localhost") {
 		errs = append(errs, fmt.Errorf("CMO_ENCRYPTOGLYPH_URL must use https"))
+	}
+	if raw := secret("CMO_SNAPSHOT_WEBHOOK_SECRETS"); raw != "" {
+		for _, part := range strings.Split(raw, ",") {
+			part = strings.TrimSpace(part)
+			if part == "" {
+				continue
+			}
+			k, v, ok := strings.Cut(part, "=")
+			k, v = strings.ToLower(strings.TrimSpace(k)), strings.TrimSpace(v)
+			if !ok || k == "" || v == "" {
+				errs = append(errs, fmt.Errorf("CMO_SNAPSHOT_WEBHOOK_SECRETS entries must be source=secret"))
+				continue
+			}
+			c.SnapshotWebhookSecrets[k] = v
+		}
+	}
+	if v := get("CMO_SNAPSHOT_WEBHOOK_REPLAY_SECONDS", ""); v != "" {
+		var n int64
+		if _, err := fmt.Sscan(v, &n); err != nil || n < 0 || n > 86400 {
+			errs = append(errs, fmt.Errorf("CMO_SNAPSHOT_WEBHOOK_REPLAY_SECONDS must be 0-86400"))
+		} else {
+			c.SnapshotWebhookReplaySeconds = n
+		}
 	}
 	return c, errors.Join(errs...)
 }
