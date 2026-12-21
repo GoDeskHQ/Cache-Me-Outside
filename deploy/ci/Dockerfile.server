@@ -41,6 +41,7 @@ RUN ./src/valkey-server --port 6390 --daemonize yes --save '' --appendonly no --
 FROM build AS tcl
 RUN ./runtest --dump-logs \
         --single unit/cmo-version \
+        --single unit/cmo-client-compat \
         --single unit/auth \
         --single unit/acl \
         --single unit/protocol \

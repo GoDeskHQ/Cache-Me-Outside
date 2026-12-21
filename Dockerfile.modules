@@ -1,11 +1,13 @@
-# Cache-Me-Outside with the BSD-licensed engine modules (plan items 4, 5, 69, 70).
-# Build:  docker build -f Dockerfile.modules --build-arg BASE=cache-me-outside:local -t cache-me-outside:modules .
-# Run with CMO_MODULES="json bloom search".
-# Tags were the latest releases on 2026-11-01; bump them deliberately.
+# Cache Me Outside with BSD-licensed engine modules (JSON, Bloom, Search/Vector, Time-Series).
+# Build:
+#   docker build -t cache-me-outside:local .
+#   docker build -f Dockerfile.modules --build-arg BASE=cache-me-outside:local -t cache-me-outside:modules .
+# Run with e.g. CMO_MODULES="json bloom search timeseries" (or include "vector" as an alias for search).
+# Module tags are pinned to stable releases; bump deliberately and verify with deploy/ci/test-modules-image.sh.
 ARG BASE=cache-me-outside:local
 ARG JSON_TAG=1.0.3
 ARG BLOOM_TAG=1.0.1
-ARG SEARCH_TAG=1.3.0-rc2
+ARG SEARCH_TAG=1.3.0
 
 FROM debian:bookworm-slim AS json
 ARG JSON_TAG
@@ -30,7 +32,13 @@ COPY --from=json /libjson.so /usr/local/lib/cmo-modules/libjson.so
 COPY --from=bloom /libbloom.so /usr/local/lib/cmo-modules/libbloom.so
 COPY --from=search /libsearch.so /usr/local/lib/cmo-modules/libsearch.so
 
-# From TS module PR
-# Loadable modules for the Cache Me Outside image.
-# The server image build runs this file's RUN lines from /src.
-RUN make -C /src/modules/timeseries && mkdir -p /opt/cmo/lib && cp /src/modules/timeseries/timeseries.so /opt/cmo/lib/timeseries.so
+# timeseries.so is compiled by the base Dockerfile into /usr/local/lib/cmo/timeseries.so.
+# Expose it under /usr/local/lib/cmo-modules as well and enforce readable permissions for uid 999.
+RUN chmod 755 /usr/local/lib/cmo-modules \
+    && chmod 644 /usr/local/lib/cmo-modules/libjson.so /usr/local/lib/cmo-modules/libbloom.so /usr/local/lib/cmo-modules/libsearch.so \
+    && test -r /usr/local/lib/cmo/timeseries.so \
+    && ln -sf /usr/local/lib/cmo/timeseries.so /usr/local/lib/cmo-modules/libtimeseries.so
+
+LABEL org.opencontainers.image.title="Cache-Me-Outside Modules" \
+      org.opencontainers.image.description="Cache Me Outside server image with bundled JSON, Bloom, Search/Vector, and Time-Series modules" \
+      org.opencontainers.image.licenses="BSD-3-Clause"
