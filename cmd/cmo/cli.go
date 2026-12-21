@@ -51,6 +51,12 @@ Agent memory:
   cmo snapshot get|set|list|invalidate|delete PROJECT [flags]
   cmo sidekar connect|bridge [flags]
 
+RailYard build-cache index:
+  cmo build-cache put NAMESPACE KEY --digest SHA256 --size BYTES [--runner R] [--machine M] [--tier disk] [--uri URI] [--tag T] [--ttl SEC]
+  cmo build-cache get NAMESPACE KEY [--runner R] [--machine M] | list [--namespace NS] [--prefix P] [--tier T]
+  cmo build-cache lease NAMESPACE KEY --runner R [--machine M] [--ttl SEC] | release LEASE_ID
+  cmo build-cache evict [--namespace NS] [--tier T] [--max-bytes N] [--older-than SEC] [--dry-run]
+
 Live import from Redis or Valkey:
   cmo migrate --from redis://SOURCE --to rediss://TARGET [--dry-run] [--pattern P]
 
@@ -113,6 +119,8 @@ func run(args []string, e env) int {
 		err = cmdMigrate(ctx, args[1:], e)
 	case "memory", "mem":
 		err = cmdMemory(ctx, args[1:], e)
+	case "build-cache", "bc":
+		err = cmdBuildCache(ctx, args[1:], e)
 	case "snapshot", "snapshots", "snap":
 		err = cmdSnapshot(ctx, args[1:], e)
 	case "sidekar":

@@ -134,7 +134,7 @@ jobs:
           echo "IMAGE_BASE=$reg/$owner/cache-me-outside" >> "$GITHUB_ENV"
           printf '%s' "$CMO_RELEASE_TOKEN" | docker login "$reg" -u "$ACTOR" --password-stdin
 
-      - name: Build and push images (cmo-server, cmod, cmo-agent)
+      - name: Build and push images (cmo-server, cmo-server-modules, cmod, cmo-agent)
         run: |
           set -eu
           mkdir -p dist
@@ -151,6 +151,7 @@ jobs:
             echo "$name $VERSION $digest" | tee -a dist/images.txt
           }
           build cmo-server -f Dockerfile
+          build cmo-server-modules -f Dockerfile.modules --build-arg BASE="$IMAGE_BASE/cmo-server:$VERSION"
           build cmod -f deploy/cmod/Dockerfile
           build cmo-agent -f deploy/agent/Dockerfile
 

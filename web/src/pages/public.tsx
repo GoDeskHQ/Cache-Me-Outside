@@ -14,9 +14,9 @@ export function Landing() {
     <>
       <section className="hero">
         <div className="hero__copy">
-          <p className="eyebrow">Managed cache · Redis-compatible</p>
+          <p className="eyebrow">Managed cache · RESP-compatible</p>
           <h1>The cache that stays on your desk.</h1>
-          <p className="lede">Spin up a Redis-compatible instance in seconds, hand each service its own ACL user and scoped key, and watch memory and hit ratio from one console. Your data is encrypted at rest with keys you control.</p>
+          <p className="lede">Spin up a RESP-compatible cache instance in seconds, hand each service its own ACL user and scoped key, and watch memory and hit ratio from one console. Your data is encrypted at rest with keys you control.</p>
           <div className="row">
             <Link to="/register" className="btn btn--primary">Create an instance</Link>
             <Link to="/pricing" className="btn">See pricing</Link>
@@ -135,12 +135,49 @@ export function Security() {
   );
 }
 
+
+export function About() {
+  return (
+    <article className="page narrow prose">
+      <h1>About Cache Me Outside</h1>
+      <p className="lede">Managed and self-hostable in-memory caching built by GoDesk for teams that want speed without giving up control.</p>
+      <h2>Built by GoDesk</h2>
+      <p>Cache Me Outside gives engineering teams predictable RESP-compatible caching without surrendering control of their keys, infrastructure, or telemetry. Existing clients that speak the standard RESP wire protocol connect with zero code rewrites.</p>
+      <h2>Designed for operators and developers</h2>
+      <p>Every capability in the browser console is available through the headless <code>cmo</code> CLI, the desktop app, and the authenticated REST API. Inspect live metrics, slowlogs, and memory usage directly, or connect Prometheus and Grafana.</p>
+      <h2>Security and isolation first</h2>
+      <p>Instances use per-service ACL users, prefix-scoped keys with expiration, and optional encryption at rest backed by Encryptoglyph. Destructive actions always require explicit confirmation.</p>
+      <h2>Get in touch</h2>
+      <p>Questions about plans, self-hosted deployments, or hypervisor integrations can be sent through our <Link to="/contact">contact page</Link>, or see <a href="/.well-known/security.txt">security.txt</a> for security inquiries.</p>
+    </article>
+  );
+}
+
+export function Trust() {
+  return (
+    <article className="page narrow prose">
+      <h1>Trust &amp; Compliance</h1>
+      <p className="lede">Security controls, key custody, privacy posture, and operational transparency across Cache Me Outside.</p>
+      <h2>Encryption and key custody</h2>
+      <p>All browser and API traffic is protected by TLS with HSTS. Cache instances support encryption at rest with key references managed through Encryptoglyph; deleting an instance destroys its key reference.</p>
+      <h2>Authentication and access control</h2>
+      <p>Account passwords are stored using Argon2id. Browser sessions use HTTP-only, SameSite cookies with CSRF protection, and CLI or desktop API tokens are stored only as one-way hashes. Email two-factor sign-in is available for every account.</p>
+      <h2>Privacy-respecting telemetry</h2>
+      <p>Public pages use cookieless, IP-free aggregate analytics that respect Do Not Track (DNT) and Global Privacy Control (GPC) headers. No third-party ad trackers are loaded.</p>
+      <h2>Auditability and operational controls</h2>
+      <p>Administrative actions, key lifecycle events, and snapshot requests are recorded in an immutable audit log. Payment card handling is delegated to hosted payment processor fields so card data never touches our servers.</p>
+      <h2>Vulnerability disclosure</h2>
+      <p>Security researchers can reach us using the contact details published at <a href="/.well-known/security.txt">/.well-known/security.txt</a>. Also review our <Link to="/security">Security</Link>, <Link to="/privacy">Privacy Policy</Link>, and <Link to="/terms">Terms of Service</Link> pages.</p>
+    </article>
+  );
+}
+
 export function NotFound() {
   return (
     <section className="nf">
       <picture>
         <source srcSet="/brand/cmo-404-animated-dark.svg" media="(prefers-color-scheme: dark)" />
-        <img src="/brand/cmo-404-animated-light.svg" width={600} height={380} alt="404: cache miss. This page is outside the cache." />
+        <img src="/brand/cmo-404-animated-light.svg" width={600} height={380} decoding="async" alt="404: cache miss. This page is outside the cache." />
       </picture>
       <h1>Page not found</h1>
       <p className="muted">This page is outside the cache. It may have moved, or the link may be wrong.</p>

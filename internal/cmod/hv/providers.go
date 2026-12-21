@@ -2,6 +2,7 @@ package hv
 
 import (
 	"context"
+	"fmt"
 	"strconv"
 	"strings"
 )
@@ -253,4 +254,129 @@ func xo(ctx context.Context, k *call, cfg Config) (*Snapshot, error) {
 		s.Guests = append(s.Guests, Guest{ID: v.UUID, Name: v.Name, Kind: "vm", Node: byUUID[v.Container], Status: power(v.PowerState), Tags: v.Tags})
 	}
 	return s, nil
+}
+
+// hyperv reads a read-only JSON snapshot from the Cache Me Outside Hyper-V
+// monitoring bridge (deploy/vm/hyperv-monitor.ps1) or a compatible SCVMM /
+// Failover Cluster HTTP proxy at GET /api/v1/snapshot.
+func hyperv(ctx context.Context, k *call, cfg Config) (*Snapshot, error) {
+	if cfg.User != "" {
+		k.user, k.pass = cfg.User, cfg.Secret
+	} else if cfg.Secret != "" {
+		k.hdr["Authorization"] = "Bearer " + cfg.Secret
+	}
+	var payload struct {
+		Cluster struct {
+			Name   string `json:"name"`
+			Quorum string `json:"quorum"`
+		} `json:"cluster"`
+		Nodes []struct {
+			Name     string  `json:"name"`
+			Status   string  `json:"status"`
+			CPU      float64 `json:"cpu"`
+			MemUsed  int64   `json:"mem_used"`
+			MemTotal int64   `json:"mem_total"`
+			Uptime   int64   `json:"uptime"`
+		} `json:"nodes"`
+		VMs []struct {
+			ID            string   `json:"id"`
+			Name          string   `json:"name"`
+			Node          string   `json:"node"`
+			Status        string   `json:"status"`
+			CPU           float64  `json:"cpu"`
+			MemUsed       int64    `json:"mem_used"`
+			MemTotal      int64    `json:"mem_total"`
+			Uptime        int64    `json:"uptime"`
+			Tags          []string `json:"tags"`
+			Lock          string   `json:"lock"`
+			HAState       string   `json:"ha_state"`
+			VHDXFreeBytes int64    `json:"vhdx_free_bytes"`
+			VHDXSizeBytes int64    `json:"vhdx_size_bytes"`
+		} `json:"vms"`
+		Warnings []string `json:"warnings"`
+	}
+	if _, err := k.do(ctx, "GET", "/api/v1/snapshot", nil, &payload); err != nil {
+		return nil, err
+	}
+	s := &Snapshot{Warnings: append([]string(nil), payload.Warnings...)}
+	if payload.Cluster.Quorum != "" {
+		if payload.Cluster.Name != "" {
+			s.HA = payload.Cluster.Name + ": " + payload.Cluster.Quorum
+		} else {
+			s.HA = payload.Cluster.Quorum
+		}
+	}
+	for _, n := range payload.Nodes {
+		s.Nodes = append(s.Nodes, Node{
+			Name:     n.Name,
+			Status:   hypervNodeStatus(n.Status),
+			CPU:      clamp01(n.CPU),
+			MemUsed:  n.MemUsed,
+			MemTotal: n.MemTotal,
+			Uptime:   n.Uptime,
+		})
+	}
+	for _, v := range payload.VMs {
+		g := Guest{
+			ID:       v.ID,
+			Name:     v.Name,
+			Kind:     "vm",
+			Node:     v.Node,
+			Status:   hypervVMStatus(v.Status),
+			CPU:      clamp01(v.CPU),
+			MemUsed:  v.MemUsed,
+			MemTotal: v.MemTotal,
+			Uptime:   v.Uptime,
+			Tags:     v.Tags,
+			Lock:     strings.ToLower(strings.TrimSpace(v.Lock)),
+			HAState:  strings.ToLower(strings.TrimSpace(v.HAState)),
+		}
+		s.Guests = append(s.Guests, g)
+		if v.VHDXSizeBytes > 0 && v.VHDXFreeBytes >= 0 {
+			freePct := float64(v.VHDXFreeBytes) / float64(v.VHDXSizeBytes)
+			if freePct < 0.15 || v.VHDXFreeBytes < (2<<30) {
+				s.Warnings = append(s.Warnings, fmt.Sprintf("VHDX headroom low on %s: %.1f%% free (%d MiB)", v.Name, freePct*100, v.VHDXFreeBytes>>20))
+			}
+		}
+	}
+	return s, nil
+}
+
+func hypervNodeStatus(s string) string {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "up", "online", "running", "ok":
+		return "online"
+	case "paused", "draining", "maintenance":
+		return "maintenance"
+	case "down", "offline", "stopped":
+		return "offline"
+	default:
+		return "unknown"
+	}
+}
+
+func hypervVMStatus(s string) string {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "running", "on", "starting":
+		return "running"
+	case "off", "stopped", "saved", "stopping":
+		return "stopped"
+	case "paused", "suspended":
+		return "paused"
+	default:
+		return "unknown"
+	}
+}
+
+func clamp01(v float64) float64 {
+	if v > 1.0 && v <= 100.0 {
+		v = v / 100.0
+	}
+	if v < 0 {
+		return 0
+	}
+	if v > 1 {
+		return 1
+	}
+	return v
 }

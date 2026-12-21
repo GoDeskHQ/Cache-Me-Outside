@@ -187,3 +187,33 @@ cannot provide. On a target with its own public address:
 - [ ] Home host kept as warm rollback for N days, then decommissioned with
       approval.
 
+## 7. Migration Drill Checklist (Lab Rehearsal & Cutover Verification)
+
+Exercise this checklist end-to-end in a staging or lab host before scheduling a production move. Record timestamps and operator sign-off for each phase.
+
+### Phase A — Preflight & Target Provisioning
+- [ ] Target host hardened: firewall restricts public ingress to TCP 80/443 (and 6379 only if SNI TLS passthrough is explicitly approved); SSH key-only.
+- [ ] Docker Compose networks pass `python3 deploy/ci/check-compose-networks.py` (pinned subnets outside `192.168.0.0/16` and `172.16.0.0/12`).
+- [ ] Target runs the exact release tag/digest matching production, with self-updater pointed at GitGoat Releases and verified in dry-run.
+- [ ] Disk headroom verified on target data volume (>= 2x dataset + persistence disk-guard minimum free space).
+
+### Phase B — Snapshot, Backup & Off-Host Copy Verification
+- [ ] Run `deploy/backup.sh` and archive `cmod` SQLite state + engine persistence snapshot.
+- [ ] Compute `sha256sum` on every backup archive and copy archives off both source and target hosts.
+- [ ] Restore the archive onto the target host and verify row counts, user sign-in, and instance key counts match the source before touching DNS.
+
+### Phase C — DNS / Portkyl TTL Lowering & Cutover Rehearsal
+- [ ] Lower DNS TTL (e.g., to 60–300 s) at least 24 hours ahead and confirm propagation with `dig`.
+- [ ] Verify the target via local `/etc/hosts` override (HTTPS apex, `www` redirect, `/api/health`, sign-in, user/admin dashboards).
+- [ ] Execute final delta sync during the maintenance window, then switch DNS A/AAAA or Portkyl edge route to the target.
+
+### Phase D — Post-Cutover Smoke, Exposure & Monitoring Verification
+- [ ] Run `python3 deploy/ci/exposure-check.py https://cachemeoutside.co` — confirm 0 failures (security headers, HSTS, `security.txt`, policy pages, no exposed docs/metrics, real 404).
+- [ ] Verify TLS certificate chain, expiry, and `www` -> apex 301 redirect.
+- [ ] Verify Prometheus scrape / Grafana dashboards show target host CPU, memory, disk headroom, and healthy instance metrics.
+- [ ] Verify self-updater container logs show clean check against GitGoat Releases with zero errors.
+
+### Phase E — Rollback Verification Drill
+- [ ] Rehearse switching DNS / Portkyl route back to the warm standby host in lab and measure time-to-recover (target: < 5 minutes).
+- [ ] Document the data-delta policy for writes made during the cutover window (reverse sync via `cmo migrate --replace` or explicit acceptance).
+- [ ] Confirm source host stays stopped (not deleted) as warm rollback for N days (default 14), then restore normal DNS TTL after stability sign-off.

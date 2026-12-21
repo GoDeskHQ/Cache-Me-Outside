@@ -8,9 +8,9 @@ import (
 	"github.com/GoDeskHQ/Cache-Me-Outside/internal/migrate"
 )
 
-const migrateUsage = "usage: cmo migrate --from redis://SOURCE --to rediss://TARGET [--dry-run] [--pattern '*'] [--batch 100] [--replace] [--json]"
+const migrateUsage = "usage: cmo migrate --from redis://SOURCE --to rediss://TARGET [--dry-run] [--pattern '*'] [--batch 100] [--replace] [--include-streams=true] [--json]"
 
-// cmdMigrate live-imports keys from another Redis-compatible server. Put
+// cmdMigrate live-imports keys from another RESP-compatible server. Put
 // passwords in CMO_MIGRATE_FROM_PASSWORD and CMO_PASSWORD (target) rather
 // than in the URLs, so they stay out of shell history.
 func cmdMigrate(ctx context.Context, args []string, e env) error {
@@ -21,6 +21,7 @@ func cmdMigrate(ctx context.Context, args []string, e env) error {
 	pattern := fs.String("pattern", "*", "SCAN MATCH pattern")
 	batch := fs.Int("batch", 100, "SCAN COUNT per round trip")
 	replace := fs.Bool("replace", false, "overwrite keys that already exist on the target")
+	includeStreams := fs.Bool("include-streams", true, "copy stream keys via XRANGE/XADD preserving entry IDs")
 	asJSON := fs.Bool("json", false, "JSON summary")
 	if _, err := parseInterspersed(fs, args); err != nil {
 		return err
@@ -43,7 +44,14 @@ func cmdMigrate(ctx context.Context, args []string, e env) error {
 			fmt.Fprintf(e.err, "\rscanned %d  copied %d  existing %d  skipped %d", s.Scanned, s.Copied, s.Existing, s.Skipped)
 		}
 	}
-	sum, err := migrate.Run(ctx, src, dst, migrate.Options{Pattern: *pattern, Batch: *batch, DryRun: *dry, Replace: *replace, Progress: progress})
+	sum, err := migrate.Run(ctx, src, dst, migrate.Options{
+		Pattern:     *pattern,
+		Batch:       *batch,
+		DryRun:      *dry,
+		Replace:     *replace,
+		SkipStreams: !*includeStreams,
+		Progress:    progress,
+	})
 	if !*asJSON {
 		fmt.Fprintln(e.err)
 	}

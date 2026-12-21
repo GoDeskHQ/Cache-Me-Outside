@@ -612,16 +612,24 @@ sed \
             printf '%s\n' "cluster-preferred-endpoint-type hostname"
         fi
     fi
-    # Optional modules (plan items 4 JSON, 5 bloom, 69 search, 70 vectors).
+    # Optional modules (JSON, Bloom, Search/Vector, Time-Series).
     # CMO_MODULES is a space-separated list of names or .so paths; names map to
-    # /usr/local/lib/cmo-modules/<name>.so (built by Dockerfile.modules).
+    # /usr/local/lib/cmo-modules/lib<name>.so (built by Dockerfile.modules) or
+    # /usr/local/lib/cmo/timeseries.so (built by the base Dockerfile).
+    loaded_modules=" "
     for m in ${CMO_MODULES:-}; do
         case "$m" in
             */*) so="$m" ;;
             json|bloom|search) so="/usr/local/lib/cmo-modules/lib${m}.so" ;;
-            *) echo "Unknown module: $m (use json, bloom, search, or a .so path)" >&2; exit 1 ;;
+            vector) so="/usr/local/lib/cmo-modules/libsearch.so" ;;
+            timeseries) so="/usr/local/lib/cmo/timeseries.so" ;;
+            *) echo "Unknown module: $m (use json, bloom, search, vector, timeseries, or a .so path)" >&2; exit 1 ;;
+        esac
+        case "$loaded_modules" in
+            *" ${so} "*) continue ;;
         esac
         [ -r "$so" ] || { echo "Module file not found: $so" >&2; exit 1; }
+        loaded_modules="${loaded_modules}${so} "
         printf '%s\n' "loadmodule ${so}"
     done
 } > "${CMO_RUNTIME_DIR}/cmo-runtime.conf"

@@ -42,6 +42,7 @@ FROM build AS tcl
 RUN ./runtest --dump-logs \
         --single unit/cmo-version \
         --single unit/cmo-disk-safety \
+        --single unit/cmo-client-compat \
         --single unit/auth \
         --single unit/acl \
         --single unit/protocol \

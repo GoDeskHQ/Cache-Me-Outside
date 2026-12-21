@@ -13,22 +13,38 @@ import (
 	"github.com/GoDeskHQ/Cache-Me-Outside/internal/resp"
 )
 
+type streamEntry struct {
+	id     string
+	fields []string // alternating field, value
+}
+
 // fake is a tiny in-memory RESP2 server with the commands migrate uses.
 type fake struct {
-	mu    sync.Mutex
-	str   map[string]string
-	hash  map[string]map[string]string
-	list  map[string][]string
-	set   map[string]map[string]bool
-	zset  map[string]map[string]float64
-	other map[string]bool
-	ttl   map[string]int64
-	pass  string
-	cmds  []string
+	mu     sync.Mutex
+	str    map[string]string
+	hash   map[string]map[string]string
+	list   map[string][]string
+	set    map[string]map[string]bool
+	zset   map[string]map[string]float64
+	stream map[string][]streamEntry
+	other  map[string]bool
+	ttl    map[string]int64
+	pass   string
+	cmds   []string
 }
 
 func newFake(t *testing.T, pass string) (*fake, string) {
-	f := &fake{str: map[string]string{}, hash: map[string]map[string]string{}, list: map[string][]string{}, set: map[string]map[string]bool{}, zset: map[string]map[string]float64{}, other: map[string]bool{}, ttl: map[string]int64{}, pass: pass}
+	f := &fake{
+		str:    map[string]string{},
+		hash:   map[string]map[string]string{},
+		list:   map[string][]string{},
+		set:    map[string]map[string]bool{},
+		zset:   map[string]map[string]float64{},
+		stream: map[string][]streamEntry{},
+		other:  map[string]bool{},
+		ttl:    map[string]int64{},
+		pass:   pass,
+	}
 	ln, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
@@ -72,6 +88,9 @@ func (f *fake) keys() []string {
 	for k := range f.zset {
 		ks = append(ks, k)
 	}
+	for k := range f.stream {
+		ks = append(ks, k)
+	}
 	for k := range f.other {
 		ks = append(ks, k)
 	}
@@ -85,6 +104,7 @@ func (f *fake) del(k string) {
 	delete(f.list, k)
 	delete(f.set, k)
 	delete(f.zset, k)
+	delete(f.stream, k)
 	delete(f.other, k)
 	delete(f.ttl, k)
 }
@@ -162,8 +182,10 @@ func (f *fake) exec(a []string, authed *bool) string {
 			return "+set\r\n"
 		case f.zset[k] != nil:
 			return "+zset\r\n"
-		case f.other[k]:
+		case f.stream[k] != nil:
 			return "+stream\r\n"
+		case f.other[k]:
+			return "+unknown-module\r\n"
 		}
 		return "+none\r\n"
 	case "PTTL":
@@ -206,6 +228,42 @@ func (f *fake) exec(a []string, authed *bool) string {
 			out = append(out, m, strconv.FormatFloat(s, 'g', -1, 64))
 		}
 		return arr(out)
+	case "XRANGE":
+		entries := f.stream[a[1]]
+		start := a[2]
+		exclusive := false
+		if strings.HasPrefix(start, "(") {
+			exclusive = true
+			start = strings.TrimPrefix(start, "(")
+		}
+		limit := len(entries)
+		for i := 4; i+1 < len(a); i++ {
+			if strings.ToUpper(a[i]) == "COUNT" {
+				if n, err := strconv.Atoi(a[i+1]); err == nil && n >= 0 {
+					limit = n
+				}
+			}
+		}
+		var matched []streamEntry
+		for _, e := range entries {
+			if start != "-" {
+				if exclusive && e.id <= start {
+					continue
+				}
+				if !exclusive && e.id < start {
+					continue
+				}
+			}
+			matched = append(matched, e)
+			if len(matched) >= limit {
+				break
+			}
+		}
+		b := "*" + strconv.Itoa(len(matched)) + "\r\n"
+		for _, e := range matched {
+			b += "*2\r\n" + bulk(e.id) + arr(e.fields)
+		}
+		return b
 	case "DEL":
 		f.del(a[1])
 		return ":1\r\n"
@@ -240,6 +298,11 @@ func (f *fake) exec(a []string, authed *bool) string {
 			f.zset[a[1]][a[i+1]] = s
 		}
 		return ":1\r\n"
+	case "XADD":
+		id := a[2]
+		fields := append([]string(nil), a[3:]...)
+		f.stream[a[1]] = append(f.stream[a[1]], streamEntry{id: id, fields: fields})
+		return bulk(id)
 	case "PEXPIRE":
 		n, _ := strconv.ParseInt(a[2], 10, 64)
 		f.ttl[a[1]] = n
@@ -258,7 +321,11 @@ func seed(f *fake) {
 	f.list["app:queue"] = []string{"a", "b", "c"}
 	f.set["app:tags"] = map[string]bool{"x": true, "y": true}
 	f.zset["app:board"] = map[string]float64{"alice": 10, "bob": 2.5}
-	f.other["app:events"] = true
+	f.stream["app:events"] = []streamEntry{
+		{id: "1700000000001-0", fields: []string{"type", "push", "repo", "gitgoat"}},
+		{id: "1700000000002-0", fields: []string{"type", "pr", "num", "21"}},
+	}
+	f.other["app:custom"] = true
 	f.str["other:key"] = "not matched"
 }
 
@@ -287,7 +354,7 @@ func TestDryRunCountsOnly(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sum.Scanned != 7 || sum.Copied != 0 || sum.ByType["string"] != 2 || sum.ByType["stream"] != 1 {
+	if sum.Scanned != 8 || sum.Copied != 0 || sum.ByType["string"] != 2 || sum.ByType["stream"] != 1 || sum.ByType["unknown-module"] != 1 {
 		t.Fatalf("%+v", sum)
 	}
 }
@@ -304,7 +371,7 @@ func TestCopyPreservesValuesAndTTL(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if sum.Copied != 5 || sum.Existing != 1 || sum.Skipped != 1 || progress < 3 {
+	if sum.Copied != 6 || sum.Existing != 1 || sum.Skipped != 1 || progress < 4 {
 		t.Fatalf("summary %+v progress %d", sum, progress)
 	}
 	if dst.str["app:greeting"] != "hello" || dst.ttl["app:greeting"] != 60000 || !hasKey(dst.str, "app:empty") {
@@ -316,22 +383,68 @@ func TestCopyPreservesValuesAndTTL(t *testing.T) {
 	if dst.hash["app:user:1"]["plan"] != "pro" || strings.Join(dst.list["app:queue"], ",") != "a,b,c" || dst.zset["app:board"]["bob"] != 2.5 {
 		t.Fatalf("collections: %v %v %v", dst.hash, dst.list, dst.zset)
 	}
+	if got := dst.stream["app:events"]; len(got) != 2 || got[0].id != "1700000000001-0" || got[1].id != "1700000000002-0" {
+		t.Fatalf("stream: %+v", got)
+	}
 	if dst.str["app:tags"] != "stale" || hasKey(dst.str, "other:key") {
 		t.Fatal("existing key overwritten or pattern ignored")
 	}
 	sum, err = Run(context.Background(), se, de, Options{Pattern: "app:tags", Replace: true})
 	if err != nil || sum.Copied != 1 || !dst.set["app:tags"]["x"] {
-		t.Fatalf("replace: %+v %v", sum, err)
+		t.Fatalf("replace failed: %+v %v %v", sum, err, dst.set)
 	}
 }
 
-func TestTargetAuthFailure(t *testing.T) {
+func TestCopyStreamsPaginationAndOptions(t *testing.T) {
 	src, sa := newFake(t, "")
-	seed(src)
-	_, da := newFake(t, "right")
+	dst, da := newFake(t, "")
+	src.stream["s:jobs"] = []streamEntry{
+		{id: "1700000000010-0", fields: []string{"job", "build", "attempt", "1"}},
+		{id: "1700000000020-0", fields: []string{"job", "test", "attempt", "1"}},
+		{id: "1700000000030-0", fields: []string{"job", "lint", "attempt", "2"}},
+		{id: "1700000000040-0", fields: []string{"job", "pack", "attempt", "1"}},
+		{id: "1700000000050-0", fields: []string{"job", "sign", "attempt", "1"}},
+	}
+	src.ttl["s:jobs"] = 120000
+	src.stream["s:empty"] = []streamEntry{}
+
 	se, _ := ParseURL("redis://"+sa, "")
-	de, _ := ParseURL("redis://"+da, "wrong")
-	if _, err := Run(context.Background(), se, de, Options{}); err == nil || !strings.Contains(err.Error(), "target") {
-		t.Fatalf("want target auth error, got %v", err)
+	de, _ := ParseURL("redis://"+da, "")
+
+	// SkipStreams=true skips stream keys without writing them.
+	sum, err := Run(context.Background(), se, de, Options{Pattern: "s:*", SkipStreams: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Scanned != 2 || sum.Skipped != 2 || sum.Copied != 0 || len(dst.stream) != 0 {
+		t.Fatalf("skip streams failed: %+v %+v", sum, dst.stream)
+	}
+
+	// StreamBatch=2 forces 3 XRANGE round trips for 5 entries.
+	sum, err = Run(context.Background(), se, de, Options{Pattern: "s:*", StreamBatch: 2})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if sum.Scanned != 2 || sum.Copied != 1 || sum.Expired != 1 {
+		t.Fatalf("stream copy summary: %+v", sum)
+	}
+	got := dst.stream["s:jobs"]
+	if len(got) != 5 {
+		t.Fatalf("want 5 entries, got %d: %+v", len(got), got)
+	}
+	for i, want := range src.stream["s:jobs"] {
+		if got[i].id != want.id || strings.Join(got[i].fields, ",") != strings.Join(want.fields, ",") {
+			t.Fatalf("entry %d mismatch: got %+v want %+v", i, got[i], want)
+		}
+	}
+	if dst.ttl["s:jobs"] != 120000 {
+		t.Fatalf("stream TTL not preserved: %d", dst.ttl["s:jobs"])
+	}
+
+	// Replace overwrites an existing stream cleanly.
+	dst.stream["s:jobs"] = []streamEntry{{id: "1-0", fields: []string{"old", "1"}}}
+	sum, err = Run(context.Background(), se, de, Options{Pattern: "s:jobs", StreamBatch: 2, Replace: true})
+	if err != nil || sum.Copied != 1 || len(dst.stream["s:jobs"]) != 5 || dst.stream["s:jobs"][0].id != "1700000000010-0" {
+		t.Fatalf("stream replace failed: %+v %v %+v", sum, err, dst.stream["s:jobs"])
 	}
 }

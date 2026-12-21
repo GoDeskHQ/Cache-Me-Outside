@@ -164,3 +164,37 @@ func moduleName(v any) string {
 	}
 	return ""
 }
+
+// ModuleCapabilities summarises which Cache Me Outside module families are loaded.
+type ModuleCapabilities struct {
+	JSON       bool `json:"json"`
+	Bloom      bool `json:"bloom"`
+	Search     bool `json:"search"`
+	Vector     bool `json:"vector"`
+	TimeSeries bool `json:"timeseries"`
+}
+
+// ModuleParity classifies loaded MODULE LIST names into CMO module families.
+func (r *Report) ModuleParity() ModuleCapabilities {
+	var caps ModuleCapabilities
+	if r == nil {
+		return caps
+	}
+	for _, raw := range r.Modules {
+		name := strings.ToLower(strings.TrimSpace(raw))
+		switch {
+		case name == "json" || name == "rejson" || strings.Contains(name, "json"):
+			caps.JSON = true
+		case name == "bf" || name == "bloom" || strings.Contains(name, "bloom"):
+			caps.Bloom = true
+		case name == "search" || name == "ft" || strings.Contains(name, "search"):
+			caps.Search = true
+			caps.Vector = true
+		case name == "vector" || strings.Contains(name, "vset"):
+			caps.Vector = true
+		case name == "timeseries" || name == "ts" || strings.Contains(name, "timeseries"):
+			caps.TimeSeries = true
+		}
+	}
+	return caps
+}

@@ -55,7 +55,7 @@ func (s *Server) terms(w http.ResponseWriter, r *http.Request) {
 
 func (s *Server) termsDoc() legalDoc {
 	return legalDoc{Title: "Terms of Service", Updated: legalUpdated, Sections: []section{
-		{"Service", "Cache Me Outside provides managed Redis-compatible cache instances. You are responsible for the data you store and for keeping your credentials and API tokens secret."},
+		{"Service", "Cache Me Outside provides managed RESP-compatible cache instances. You are responsible for the data you store and for keeping your credentials and API tokens secret."},
 		{"Acceptable use", "Do not use the service for unlawful content, to attack other systems, or to exceed your plan's resources on purpose."},
 		{"Billing", "Paid plans are billed through our payment processor. Coupons apply as stated when redeemed and may be limited in uses."},
 		{"SMS messaging terms", "Text messages are sent only if you opt in by checking the text-message consent box. Messages are account and service notifications; frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help at any time. Consent is not a condition of purchase. We store your consent flag, its time and the IP address it came from, and we do not sell or share mobile numbers or consent data with third parties for marketing."},

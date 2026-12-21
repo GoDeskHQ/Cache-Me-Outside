@@ -1,0 +1,56 @@
+# Optional Prometheus + Grafana monitoring stack for Cache Me Outside.
+#
+# Quick start (zero manual wiring):
+#   mkdir -p ./secrets
+#   printf '%s' "$CMO_NODE_TOKEN" > ./secrets/cmo_metrics_token
+#   chmod 600 ./secrets/cmo_metrics_token
+#   docker compose -f monitoring-compose.yml up -d
+#
+# Both Prometheus and Grafana bind to 127.0.0.1 by default so neither
+# /api/admin/metrics nor the monitoring UIs are exposed publicly.
+
+services:
+  prometheus:
+    image: prom/prometheus:v2.55.1
+    restart: unless-stopped
+    command:
+      - --config.file=/etc/prometheus/prometheus.yml
+      - --storage.tsdb.path=/prometheus
+      - --storage.tsdb.retention.time=30d
+      - --web.enable-otlp-receiver
+    volumes:
+      - ./prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./secrets/cmo_metrics_token:/etc/prometheus/secrets/cmo_metrics_token:ro
+      - cmo-prometheus-data:/prometheus
+    ports:
+      - "127.0.0.1:${CMO_PROMETHEUS_PORT:-9090}:9090"
+    networks:
+      - cmo
+
+  grafana:
+    image: grafana/grafana:11.3.1
+    restart: unless-stopped
+    depends_on:
+      - prometheus
+    environment:
+      CMO_PROMETHEUS_URL: http://prometheus:9090
+      GF_USERS_ALLOW_SIGN_UP: "false"
+      GF_SECURITY_ADMIN_USER: ${CMO_GRAFANA_ADMIN_USER:-admin}
+      GF_SECURITY_ADMIN_PASSWORD: ${CMO_GRAFANA_ADMIN_PASSWORD:-change-me-before-use}
+    volumes:
+      - ./provisioning:/etc/grafana/provisioning:ro
+      - ./dashboards:/var/lib/grafana/dashboards/cmo:ro
+      - cmo-grafana-data:/var/lib/grafana
+    ports:
+      - "127.0.0.1:${CMO_GRAFANA_PORT:-3001}:3000"
+    networks:
+      - cmo
+
+volumes:
+  cmo-prometheus-data:
+  cmo-grafana-data:
+
+networks:
+  cmo:
+    external: true
+    name: ${CMO_NETWORK:-cache-me-outside}

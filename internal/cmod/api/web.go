@@ -10,7 +10,7 @@ import (
 )
 
 // WebCSP is the policy for the single-page app. Payment scripts load only
-// from Stripe and NMI (Collect.js); there are no inline scripts.
+// from Stripe and NMI (Collect.js); there are no inline executable scripts.
 const WebCSP = "default-src 'self'; script-src 'self' https://js.stripe.com https://secure.nmi.com; " +
 	"style-src 'self' 'unsafe-inline'; img-src 'self' data: https://*.stripe.com; font-src 'self'; " +
 	"connect-src 'self' https://api.stripe.com https://secure.nmi.com; " +
@@ -21,7 +21,7 @@ const WebCSP = "default-src 'self'; script-src 'self' https://js.stripe.com http
 // shell with a 404 status, so the app shows its 404 page and crawlers see a
 // real miss.
 var spaExact = map[string]bool{
-	"/": true, "/pricing": true, "/contact": true, "/privacy": true, "/terms": true, "/security": true,
+	"/": true, "/pricing": true, "/about": true, "/trust": true, "/contact": true, "/privacy": true, "/terms": true, "/security": true,
 	"/login": true, "/register": true, "/verify": true, "/forgot": true,
 	"/app": true, "/app/billing": true, "/app/account": true, "/app/memory": true, "/app/monitoring": true, "/app/activity": true,
 	"/admin": true, "/admin/ops": true, "/admin/heatmap": true, "/admin/crm": true, "/admin/coupons": true, "/admin/audit": true,
@@ -40,6 +40,14 @@ func isSPARoute(p string) bool {
 	return false
 }
 
+func isNoIndexRoute(clean string) bool {
+	switch clean {
+	case "/login", "/register", "/verify", "/forgot", "/app", "/admin":
+		return true
+	}
+	return strings.HasPrefix(clean, "/app/") || strings.HasPrefix(clean, "/admin/")
+}
+
 // web serves the built app from WebDir. /api/* and /.well-known/* never fall
 // through to HTML: unknown paths there are JSON 404s.
 func (s *Server) web(w http.ResponseWriter, r *http.Request) {
@@ -54,9 +62,17 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 	}
 	w.Header().Set("Content-Security-Policy", WebCSP)
 	clean := path.Clean("/" + p)
-	if clean == "/robots.txt" || clean == "/sitemap.xml" {
+	if clean == "/robots.txt" || clean == "/sitemap.xml" || clean == "/llms.txt" {
 		s.crawlFile(w, r, clean)
 		return
+	}
+	if clean == "/og.png" {
+		f := filepath.Join(s.WebDir, "og-1200x630-dark.png")
+		if st, err := os.Stat(f); err == nil && st.Mode().IsRegular() {
+			w.Header().Set("Cache-Control", "public, max-age=3600")
+			http.ServeFile(w, r, f)
+			return
+		}
 	}
 	if clean != "/" && !strings.HasSuffix(clean, "/index.html") {
 		f := filepath.Join(s.WebDir, filepath.FromSlash(clean))
@@ -98,18 +114,24 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusNotFound, "not found")
 		return
 	}
-	// Policy pages carry their text in the HTML itself, so crawlers and
-	// clients without JavaScript see the real policy; the app replaces it
-	// with the same content when it starts.
+	is404 := !isSPARoute(clean)
+	index = s.injectHead(index, clean, is404)
+	// Policy and trust pages carry their text in the HTML itself, and "/"
+	// carries the hero shell for fast first contentful paint; the app
+	// replaces it seamlessly when it starts.
 	if doc, ok := s.policyDoc(clean); ok {
-		index = []byte(strings.Replace(string(index), `<div id="root" data-shell="cmo"></div>`, `<div id="root" data-shell="cmo">`+doc+`</div>`, 1))
+		index = []byte(strings.Replace(string(index), "<div id=\"root\" data-shell=\"cmo\"></div>", "<div id=\"root\" data-shell=\"cmo\">"+doc+"</div>", 1))
+	} else if clean == "/" {
+		index = []byte(strings.Replace(string(index), "<div id=\"root\" data-shell=\"cmo\"></div>", "<div id=\"root\" data-shell=\"cmo\">"+landingShellHTML()+"</div>", 1))
 	}
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-cache")
 	status := http.StatusOK
-	if !isSPARoute(clean) {
+	if is404 {
 		status = http.StatusNotFound
 		w.Header().Set("X-Robots-Tag", "noindex")
+	} else if isNoIndexRoute(clean) {
+		w.Header().Set("X-Robots-Tag", "noindex, nofollow")
 	}
 	w.WriteHeader(status)
 	if r.Method == http.MethodGet {

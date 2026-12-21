@@ -3,7 +3,7 @@
 // and Global Privacy Control switch it off. Loaded by index.html.
 (function () {
   "use strict";
-  var PUBLIC = ["/", "/pricing", "/contact", "/privacy", "/terms", "/security"];
+  var PUBLIC = ["/", "/pricing", "/about", "/trust", "/contact", "/privacy", "/terms", "/security"];
   function allowed() {
     return !(navigator.doNotTrack === "1" || navigator.globalPrivacyControl === true);
   }
