@@ -1,9 +1,9 @@
 package api
 
 import (
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
-	"crypto/rand"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/hex"
@@ -55,33 +55,16 @@ func (s *Server) memAEAD() cipher.AEAD {
 }
 
 func (s *Server) seal(plain string) string {
-	g := s.memAEAD()
-	if g == nil {
+	sealed, err := s.sealCtx(context.Background(), plain)
+	if err != nil {
+		s.Log.Error("memory seal failed", "err", err)
 		return plain
 	}
-	nonce := make([]byte, g.NonceSize())
-	_, _ = rand.Read(nonce)
-	return memSealedPrefix + base64.StdEncoding.EncodeToString(g.Seal(nonce, nonce, []byte(plain), nil))
+	return sealed
 }
 
 func (s *Server) open(stored string) (string, error) {
-	rest, ok := strings.CutPrefix(stored, memSealedPrefix)
-	if !ok {
-		return stored, nil
-	}
-	g := s.memAEAD()
-	if g == nil {
-		return "", errors.New("memory is sealed but CMO_MEMORY_KEY is not set")
-	}
-	b, err := base64.StdEncoding.DecodeString(rest)
-	if err != nil || len(b) < g.NonceSize() {
-		return "", errors.New("corrupt sealed memory")
-	}
-	p, err := g.Open(nil, b[:g.NonceSize()], b[g.NonceSize():], nil)
-	if err != nil {
-		return "", errors.New("memory could not be unsealed")
-	}
-	return string(p), nil
+	return s.openCtx(context.Background(), stored)
 }
 
 func (s *Server) openAll(ms []store.Memory) ([]store.Memory, error) {
@@ -126,7 +109,7 @@ func (s *Server) listBanks(w http.ResponseWriter, r *http.Request) {
 		s.storeErr(w, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"banks": bs, "encrypted": s.Cfg.MemoryKey != ""})
+	writeJSON(w, http.StatusOK, map[string]any{"banks": bs, "encrypted": s.memoryKeyProvider().Enabled(), "encryption_provider": s.memoryKeyProvider().Name()})
 }
 
 func (s *Server) createBank(w http.ResponseWriter, r *http.Request) {

@@ -161,6 +161,7 @@ func (s *Server) writeMetrics(w http.ResponseWriter, r *http.Request) {
 	}
 	m.mu.Unlock()
 	s.writeBuildCacheMetrics(r.Context(), &b)
+	s.writeSidekarMetrics(&b, r.Context())
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	_, _ = w.Write([]byte(b.String()))
 }
