@@ -129,3 +129,19 @@ func TestProbe(t *testing.T) {
 		t.Fatal(rep2, err)
 	}
 }
+
+func TestModuleParity(t *testing.T) {
+	rep := &Report{Modules: []string{"json", "bf", "search", "timeseries"}}
+	caps := rep.ModuleParity()
+	if !caps.JSON || !caps.Bloom || !caps.Search || !caps.Vector || !caps.TimeSeries {
+		t.Fatalf("expected all module families enabled, got %+v", caps)
+	}
+	empty := (&Report{}).ModuleParity()
+	if empty.JSON || empty.Bloom || empty.Search || empty.Vector || empty.TimeSeries {
+		t.Fatalf("expected empty capabilities, got %+v", empty)
+	}
+	var nilRep *Report
+	if nilRep.ModuleParity() != (ModuleCapabilities{}) {
+		t.Fatal("nil report should return zero ModuleCapabilities")
+	}
+}
