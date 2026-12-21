@@ -1,6 +1,6 @@
-// Package migrate copies keys from any Redis-compatible server into Cache Me
+// Package migrate copies keys from any RESP-compatible server into Cache Me
 // Outside (or any other one) with SCAN, TYPE and PTTL: strings, hashes,
-// lists, sets and sorted sets keep their values and remaining TTL.
+// lists, sets, sorted sets and streams keep their values and remaining TTL.
 package migrate
 
 import (
@@ -73,11 +73,13 @@ func redact(raw string) string {
 
 // Options controls a migration.
 type Options struct {
-	Pattern  string // SCAN MATCH, default "*"
-	Batch    int    // SCAN COUNT, default 100
-	DryRun   bool   // only count keys by type
-	Replace  bool   // overwrite keys that already exist on the target
-	Progress func(Summary)
+	Pattern     string // SCAN MATCH, default "*"
+	Batch       int    // SCAN COUNT, default 100
+	StreamBatch int    // XRANGE COUNT per round trip, default 500
+	DryRun      bool   // only count keys by type
+	Replace     bool   // overwrite keys that already exist on the target
+	SkipStreams bool   // skip stream keys instead of copying them via XRANGE/XADD
+	Progress    func(Summary)
 }
 
 // Summary reports what happened.
@@ -92,7 +94,14 @@ type Summary struct {
 	DryRun   bool           `json:"dry_run"`
 }
 
-var supported = map[string]bool{"string": true, "hash": true, "list": true, "set": true, "zset": true}
+var supported = map[string]bool{
+	"string": true,
+	"hash":   true,
+	"list":   true,
+	"set":    true,
+	"zset":   true,
+	"stream": true,
+}
 
 func dial(ctx context.Context, e Endpoint) (*resp.Conn, error) {
 	c, err := resp.Dial(ctx, e.Options)
@@ -131,6 +140,9 @@ func Run(ctx context.Context, src, dst Endpoint, o Options) (Summary, error) {
 	}
 	if o.Batch <= 0 || o.Batch > 10000 {
 		o.Batch = 100
+	}
+	if o.StreamBatch <= 0 || o.StreamBatch > 10000 {
+		o.StreamBatch = 500
 	}
 	sum := Summary{ByType: map[string]int{}, DryRun: o.DryRun}
 	s, err := dial(ctx, src)
@@ -189,7 +201,7 @@ func copyKey(s, d *resp.Conn, key string, o Options, sum *Summary) error {
 		return nil
 	}
 	sum.ByType[typ]++
-	if !supported[typ] {
+	if !supported[typ] || (typ == "stream" && o.SkipStreams) {
 		sum.Skipped++
 		return nil
 	}
@@ -266,6 +278,12 @@ func copyKey(s, d *resp.Conn, key string, o Options, sum *Summary) error {
 			sm = append(sm, flat[i+1], flat[i])
 		}
 		write = chunk("ZADD", key, sm, 2)
+	case "stream":
+		cmds, err := readStream(s, key, o.StreamBatch)
+		if err != nil {
+			return err
+		}
+		write = cmds
 	}
 	if len(write) == 0 {
 		sum.Expired++
@@ -286,6 +304,63 @@ func copyKey(s, d *resp.Conn, key string, o Options, sum *Summary) error {
 	}
 	sum.Copied++
 	return nil
+}
+
+// readStream paginates XRANGE on key and returns XADD commands that preserve
+// every entry ID and field/value pair in order.
+func readStream(s *resp.Conn, key string, batch int) ([][]string, error) {
+	if batch <= 0 {
+		batch = 500
+	}
+	var out [][]string
+	start := "-"
+	count := strconv.Itoa(batch)
+	for {
+		v, err := s.Do("XRANGE", key, start, "+", "COUNT", count)
+		if err != nil {
+			return nil, fmt.Errorf("XRANGE: %w", err)
+		}
+		entries, ok := v.([]any)
+		if !ok {
+			return nil, errors.New("unexpected XRANGE reply")
+		}
+		if len(entries) == 0 {
+			break
+		}
+		var lastID string
+		for _, raw := range entries {
+			pair, ok := raw.([]any)
+			if !ok || len(pair) != 2 {
+				return nil, errors.New("malformed stream entry")
+			}
+			id, ok := pair[0].(string)
+			if !ok || id == "" {
+				return nil, errors.New("malformed stream entry id")
+			}
+			var kv []string
+			if m, ok := pair[1].(map[string]any); ok {
+				for f, x := range m {
+					xs, _ := x.(string)
+					kv = append(kv, f, xs)
+				}
+			} else {
+				kv = strs(pair[1])
+			}
+			if len(kv) < 2 || len(kv)%2 != 0 {
+				return nil, fmt.Errorf("stream entry %s has malformed fields", id)
+			}
+			cmd := make([]string, 0, 3+len(kv))
+			cmd = append(cmd, "XADD", key, id)
+			cmd = append(cmd, kv...)
+			out = append(out, cmd)
+			lastID = id
+		}
+		if len(entries) < batch {
+			break
+		}
+		start = "(" + lastID
+	}
+	return out, nil
 }
 
 // chunk splits large collections into commands of at most 1000 elements.

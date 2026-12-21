@@ -159,3 +159,63 @@ func TestURLAndPrivateGuard(t *testing.T) {
 		t.Fatalf("loopback allowed: %v", err)
 	}
 }
+
+func TestHyperVSnapshotAndWarnings(t *testing.T) {
+	h := serve(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer hv-secret-token" {
+			w.WriteHeader(401)
+			return
+		}
+		if r.URL.Path != "/api/v1/snapshot" {
+			w.WriteHeader(404)
+			return
+		}
+		js(w, map[string]any{
+			"cluster": map[string]any{"name": "hv-prod-01", "quorum": "quorate, 2/2 nodes up"},
+			"nodes": []map[string]any{
+				{"name": "hv-host-a", "status": "Up", "cpu": 34.0, "mem_used": 16 << 30, "mem_total": 64 << 30, "uptime": 86400},
+				{"name": "hv-host-b", "status": "Paused", "cpu": 0.12, "mem_used": 8 << 30, "mem_total": 64 << 30, "uptime": 43200},
+			},
+			"vms": []map[string]any{
+				{
+					"id": "vm-1", "name": "cmo-primary", "node": "hv-host-a", "status": "Running",
+					"cpu": 0.25, "mem_used": 4 << 30, "mem_total": 8 << 30, "uptime": 7200,
+					"tags": []string{"cmo", "prod"}, "ha_state": "started",
+					"vhdx_free_bytes": 1 << 30, "vhdx_size_bytes": 20 << 30,
+				},
+				{
+					"id": "vm-2", "name": "cmo-replica", "node": "hv-host-a", "status": "Running",
+					"cpu": 0.15, "mem_used": 4 << 30, "mem_total": 8 << 30, "uptime": 7200,
+					"tags": []string{"cmo"}, "lock": "migrate",
+					"vhdx_free_bytes": 15 << 30, "vhdx_size_bytes": 20 << 30,
+				},
+			},
+		})
+	})
+	cl := &Client{AllowPrivate: true, AllowHTTP: true}
+	snap, err := cl.Fetch(context.Background(), Config{Kind: "hyperv", BaseURL: h.URL, Secret: "hv-secret-token"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if snap.HA != "hv-prod-01: quorate, 2/2 nodes up" {
+		t.Fatalf("unexpected HA: %q", snap.HA)
+	}
+	if len(snap.Nodes) != 2 || snap.Nodes[0].Status != "online" || snap.Nodes[1].Status != "maintenance" {
+		t.Fatalf("nodes: %+v", snap.Nodes)
+	}
+	if snap.Nodes[0].CPU < 0.33 || snap.Nodes[0].CPU > 0.35 {
+		t.Fatalf("cpu normalization failed: %v", snap.Nodes[0].CPU)
+	}
+	if len(snap.Guests) != 2 || !snap.Guests[0].CMO || !snap.Guests[1].CMO {
+		t.Fatalf("guests: %+v", snap.Guests)
+	}
+	joined := strings.Join(snap.Warnings, "\n")
+	for _, want := range []string{"VHDX headroom low on cmo-primary", "cmo-replica is migrating", "Anti-affinity:"} {
+		if !strings.Contains(joined, want) {
+			t.Fatalf("missing warning %q in %v", want, snap.Warnings)
+		}
+	}
+	if _, err := cl.Fetch(context.Background(), Config{Kind: "hyperv", BaseURL: h.URL, Secret: "wrong"}, nil); err == nil || !strings.Contains(err.Error(), "401") {
+		t.Fatalf("expected 401, got %v", err)
+	}
+}
