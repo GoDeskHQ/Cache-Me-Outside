@@ -178,3 +178,28 @@ describe("Chrome v-mode pattern attributes", () => {
     expect(html.match(/Cache miss\./g)).toBeNull();
   });
 });
+
+describe("Wave 3: 3D vault, hairline, and login wallpaper", () => {
+  it("renders the crystalline cache vault fallback on / and /login", async () => {
+    const homeHtml = await render("/");
+    expect(homeHtml).toContain('data-vault-3d="hero"');
+    expect(homeHtml).toContain("Crystalline memory ring and high-speed cache vault");
+
+    const loginHtml = await render("/login");
+    expect(loginHtml).toContain('data-vault-3d="backdrop"');
+    expect(loginHtml).toContain("auth__frost");
+    expect(loginHtml).toContain("auth__card");
+  });
+
+  it("renders Hairline strictly on hero (/) and 404 only", async () => {
+    const homeHtml = await render("/");
+    const nfHtml = await render("/does-not-exist");
+    expect(homeHtml).toContain('data-hairline="hero"');
+    expect(nfHtml).toContain('data-hairline="404"');
+
+    for (const p of ["/pricing", "/about", "/trust", "/security", "/contact", "/login"]) {
+      const html = await render(p);
+      expect(html).not.toContain("data-hairline=");
+    }
+  });
+});

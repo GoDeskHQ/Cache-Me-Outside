@@ -4,7 +4,7 @@ import { Link, useRoute } from "../router";
 import { useSession } from "../session";
 import { Field, Notice, Stat, errText, useApi } from "../components/ui";
 import { Shredder } from "../components/Shredder";
-import { PlanCards } from "./public";
+import { PlanCards } from "./public-info";
 import { InstanceTools } from "./tools";
 
 const POLICIES = ["allkeys-lru", "allkeys-lfu", "allkeys-random", "volatile-lru", "volatile-lfu", "volatile-random", "volatile-ttl", "noeviction"];

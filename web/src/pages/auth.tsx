@@ -1,4 +1,5 @@
 import { useState, type FormEvent } from "react";
+import { CacheVaultHero3D } from "../components/CacheVaultHero3D";
 import { api, type Me } from "../api";
 import { Link, useRoute } from "../router";
 import { useSession } from "../session";
@@ -12,6 +13,7 @@ function AuthCard({ title, sub, children }: { title: string; sub?: React.ReactNo
       <div className="auth__wall" aria-hidden="true">
         <div className="auth__scene">
           <div className="auth__glow" />
+          <CacheVaultHero3D variant="backdrop" />
           <div className="auth__logo"><div className="auth__logo-art" /></div>
         </div>
         <div className="auth__frost" />
