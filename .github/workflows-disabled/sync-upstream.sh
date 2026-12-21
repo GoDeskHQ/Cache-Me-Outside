@@ -10,7 +10,7 @@ fi
 
 upstream_url="${CMO_UPSTREAM_URL:?Set CMO_UPSTREAM_URL to the upstream engine repository URL}"
 upstream_branch="${CMO_UPSTREAM_BRANCH:-unstable}"
-target_branch="${CMO_TARGET_BRANCH:-unstable}"
+target_branch="${CMO_TARGET_BRANCH:-main}"
 stamp="$(date -u +%Y%m%d)"
 
 git config user.name "github-actions[bot]"

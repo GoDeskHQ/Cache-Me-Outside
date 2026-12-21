@@ -15,6 +15,11 @@ func cmdSnapshot(ctx context.Context, args []string, e env) error {
 	if len(args) == 0 {
 		return errors.New(snapshotUsage)
 	}
+	switch args[0] {
+	case "-h", "--help", "help":
+		fmt.Fprintln(e.out, snapshotUsage)
+		return nil
+	}
 	sub, rest := args[0], args[1:]
 	fs := flags("snapshot "+sub, e)
 	asJSON := fs.Bool("json", false, "JSON output")

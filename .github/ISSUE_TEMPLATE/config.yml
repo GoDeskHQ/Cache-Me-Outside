@@ -1,5 +1,5 @@
 blank_issues_enabled: false
 contact_links:
   - name: Security issue?
-    url: https://gitgoat.io/Godeskadmin/Cache-Me-Outside/src/branch/unstable/SECURITY.md
+    url: https://gitgoat.io/Godeskadmin/Cache-Me-Outside/src/branch/main/SECURITY.md
     about: Do not open a public issue. Follow the security policy.

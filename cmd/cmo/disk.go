@@ -18,11 +18,16 @@ import (
 
 // cmdDisk provides headless CLI access to persistence disk safety status,
 // cap/headroom configuration, and local stale temp-file pruning.
+const diskUsage = "usage: cmo disk status|config|prune [flags]"
+
 func cmdDisk(ctx context.Context, args []string, e env) error {
 	if len(args) == 0 {
-		return errors.New("usage: cmo disk status|config|prune [flags]")
+		return errors.New(diskUsage)
 	}
 	switch args[0] {
+	case "-h", "--help", "help":
+		fmt.Fprintln(e.out, diskUsage)
+		return nil
 	case "status":
 		return cmdDiskStatus(ctx, args[1:], e)
 	case "config":
