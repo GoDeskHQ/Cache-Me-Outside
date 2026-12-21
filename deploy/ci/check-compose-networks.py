@@ -27,6 +27,7 @@ COMBOS = [
     ["docker-compose.node.yml"],
     ["prod/docker-compose.yml"],
     ["prod/docker-compose.yml", "prod/docker-compose.edge.yml"],
+    ["gitgoat/docker-compose.cmo-dropin.yml"],
 ]
 ENV = "CMO_ADMIN_PASSWORD=x%s\nCMO_APP_PASSWORD=y%s\nCMO_ANNOUNCE_IP=127.0.0.1\nCMO_ADMIN_TOKEN=%s\n" % ("a" * 31, "b" * 31, "t" * 32)
 

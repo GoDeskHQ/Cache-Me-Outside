@@ -21,7 +21,7 @@ import (
 )
 
 // Kinds lists the supported integrations.
-var Kinds = []string{"proxmox", "vsphere", "nutanix", "xo"}
+var Kinds = []string{"proxmox", "vsphere", "nutanix", "xo", "hyperv"}
 
 // Config is one saved integration. Secret is the API token or password.
 type Config struct {
@@ -176,6 +176,8 @@ func (c *Client) Fetch(ctx context.Context, cfg Config, cmoNodes []string) (*Sna
 		s, err = nutanix(ctx, k, cfg)
 	case "xo":
 		s, err = xo(ctx, k, cfg)
+	case "hyperv":
+		s, err = hyperv(ctx, k, cfg)
 	default:
 		return nil, fmt.Errorf("unknown kind %q", cfg.Kind)
 	}
