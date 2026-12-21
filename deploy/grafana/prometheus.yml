@@ -1,0 +1,22 @@
+# Prometheus scrape configuration for Cache Me Outside (cmod + OTLP engine).
+#
+# Mount your CMO_NODE_TOKEN (or dedicated admin bearer token) at:
+#   /etc/prometheus/secrets/cmo_metrics_token (chmod 600)
+# Never expose /api/admin/metrics or Prometheus publicly without authentication.
+
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: cmod
+    metrics_path: /api/admin/metrics
+    scheme: http
+    authorization:
+      type: Bearer
+      credentials_file: /etc/prometheus/secrets/cmo_metrics_token
+    static_configs:
+      - targets:
+          - cmod:8080
+        labels:
+          service: cache-me-outside-control-plane

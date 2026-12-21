@@ -8,6 +8,14 @@ ROOT = os.path.join(os.path.dirname(__file__), "../..")
 OTLP_METRICS = ["cmo.clients.connected", "cmo.commands", "cmo.connections.rejected", "cmo.keys.evicted",
                 "cmo.keys.expired", "cmo.keyspace.hits", "cmo.keyspace.misses", "cmo.memory.fragmentation",
                 "cmo.memory.max", "cmo.memory.used", "cmo.ops.rate", "cmo.replicas.connected"]
+BUILD_CACHE_METRICS = [
+    "cmo_build_cache_entries_total",
+    "cmo_build_cache_bytes_total",
+    "cmo_build_cache_hits_total",
+    "cmo_build_cache_misses_total",
+    "cmo_build_cache_evictions_total",
+    "cmo_build_cache_active_leases",
+]
 
 
 class T(unittest.TestCase):
@@ -15,6 +23,8 @@ class T(unittest.TestCase):
         exprs = " ".join(p["targets"][0]["expr"] for d in g.build().values() for p in d["panels"])
         for m in OTLP_METRICS:
             self.assertIn(m.replace(".", "_"), exprs, m)
+        for m in BUILD_CACHE_METRICS:
+            self.assertIn(m, exprs, m)
 
     def test_panels_valid(self):
         for d in g.build().values():
@@ -35,6 +45,11 @@ class T(unittest.TestCase):
         self.assertIn("uid: cmo-prom", ds)
         db = open(os.path.join(ROOT, "deploy/grafana/provisioning/dashboards/cmo.yaml")).read()
         self.assertTrue(re.search(r"path: /var/lib/grafana/dashboards/cmo", db))
+
+    def test_prometheus_scrape_is_authenticated(self):
+        prom = open(os.path.join(ROOT, "deploy/grafana/prometheus.yml")).read()
+        self.assertIn("/api/admin/metrics", prom)
+        self.assertIn("credentials_file:", prom)
 
 
 if __name__ == "__main__":
