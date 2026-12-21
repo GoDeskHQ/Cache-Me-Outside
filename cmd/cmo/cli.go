@@ -47,7 +47,9 @@ Agent memory:
   cmo memory banks | create-bank NAME
   cmo memory remember BANK KIND CONTENT [--key K] [--tag T] [--session S]
   cmo memory recall BANK [QUERY] [--kind K] [--as-of UNIX] | brief BANK
-  cmo memory forget|export|import|checkpoint|restore BANK [ARG]
+  cmo memory forget|export|import|checkpoint|restore|autosave|rotate-key BANK [ARG]
+  cmo snapshot get|set|list|invalidate|delete PROJECT [flags]
+  cmo sidekar connect|bridge [flags]
 
 Live import from Redis or Valkey:
   cmo migrate --from redis://SOURCE --to rediss://TARGET [--dry-run] [--pattern P]
@@ -111,6 +113,10 @@ func run(args []string, e env) int {
 		err = cmdMigrate(ctx, args[1:], e)
 	case "memory", "mem":
 		err = cmdMemory(ctx, args[1:], e)
+	case "snapshot", "snapshots", "snap":
+		err = cmdSnapshot(ctx, args[1:], e)
+	case "sidekar":
+		err = cmdSidekar(ctx, args[1:], e)
 	case "host":
 		err = cmdHost(ctx, args[1:], e)
 	case "self-update":
@@ -156,6 +162,18 @@ func parseInterspersed(fs *flag.FlagSet, args []string) ([]string, error) {
 }
 
 func authed(e env) (*client.Client, *creds.Credentials, error) {
+	if e.getenv != nil {
+		srv := strings.TrimSpace(e.getenv("CMO_SERVER"))
+		tok := strings.TrimSpace(e.getenv("CMO_TOKEN"))
+		if srv != "" && tok != "" {
+			checked, err := client.CheckServer(srv)
+			if err != nil {
+				return nil, nil, err
+			}
+			cr := &creds.Credentials{Server: checked, Token: tok}
+			return &client.Client{Server: checked, Token: tok}, cr, nil
+		}
+	}
 	c, err := creds.Load()
 	if err != nil {
 		return nil, nil, err

@@ -203,6 +203,7 @@ func (s *Server) writeMetrics(w http.ResponseWriter, r *http.Request) {
 		fmt.Fprintf(&b, "cmo_audit_events_total{action=\"%s\"} %d\n", esc(k), m.audits[k])
 	}
 	m.mu.Unlock()
+	s.writeSidekarMetrics(&b, r.Context())
 	w.Header().Set("Content-Type", "text/plain; version=0.0.4; charset=utf-8")
 	_, _ = w.Write([]byte(b.String()))
 }

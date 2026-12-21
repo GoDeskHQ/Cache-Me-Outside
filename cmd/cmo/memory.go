@@ -28,6 +28,11 @@ func cmdMemory(ctx context.Context, args []string, e env) error {
 	ttl := fs.Int64("ttl", 0, "expire after this many seconds")
 	limit := fs.Int("limit", 20, "maximum results")
 	retention := fs.Int("retention-days", 0, "keep superseded memories this many days (0 keeps them)")
+	allBanks := fs.Bool("all", false, "include all memory banks (autosave)")
+	outPath := fs.String("out", "", "output file path (autosave)")
+	cpPrefix := fs.String("checkpoint-prefix", "autosave", "checkpoint name prefix (autosave)")
+	encryptKeyEnv := fs.String("encrypt-key-env", "CMO_AUTOSAVE_KEY", "env var with encryption passphrase for autosave bundle")
+	bankFlag := fs.String("bank", "", "limit rotate-key to one bank")
 	var tags multiFlag
 	fs.Var(&tags, "tag", "tag (repeatable)")
 	pos, err := parseInterspersed(fs, rest)
@@ -237,6 +242,14 @@ func cmdMemory(ctx context.Context, args []string, e env) error {
 		}
 		fmt.Fprintf(e.out, "restored %v, retired %v\n", r["restored"], r["retired"])
 		return nil
+	case "autosave":
+		return runMemoryAutosave(ctx, c, e, pos, *allBanks, *outPath, *cpPrefix, *encryptKeyEnv, *asJSON)
+	case "rotate-key":
+		bName := *bankFlag
+		if bName == "" && len(pos) > 0 {
+			bName = pos[0]
+		}
+		return runMemoryRotateKey(ctx, c, e, bName, *asJSON)
 	}
 	return errors.New(memoryUsage)
 }
