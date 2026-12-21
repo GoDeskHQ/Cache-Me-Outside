@@ -40,7 +40,9 @@ start_cluster 2 2 {tags {external:skip cluster}} {
 
         R 1 cluster bumpepoch
         # Move $key_slot to node 1
-        assert_equal [R 1 cluster setslot $key_slot node $nodeid] "OK"
+        # TIMEOUT tolerates slow replica acks on loaded CI runners (default wait is 2s and
+        # returned NOREPLICAS when the ack arrived ~4s later). The assertions below are unchanged.
+        assert_equal [R 1 cluster setslot $key_slot node $nodeid timeout 30000] "OK"
 
         wait_for_cluster_propagation
 
@@ -79,7 +81,7 @@ start_cluster 3 1 {tags {external:skip cluster} overrides {shutdown-timeout 100}
 
         # Move the slot to other primary
         R 1 cluster bumpepoch
-        R 1 cluster setslot [R 1 cluster keyslot FOO] node [R 1 cluster myid]
+        R 1 cluster setslot [R 1 cluster keyslot FOO] node [R 1 cluster myid] timeout 30000
 
         # Waiting for dirty slot update.
         wait_for_log_messages 0 {"*Deleting keys in dirty slot*"} 0 1000 10
@@ -112,7 +114,7 @@ start_cluster 3 1 {tags {external:skip cluster}} {
 
         # Move the slot to other primary
         R 1 cluster bumpepoch
-        R 1 cluster setslot [R 1 cluster keyslot FOO] node [R 1 cluster myid]
+        R 1 cluster setslot [R 1 cluster keyslot FOO] node [R 1 cluster myid] timeout 30000
 
         # Waiting for dirty slot update.
         wait_for_log_messages 0 {"*Deleting keys in dirty slot*"} 0 1000 10
@@ -133,7 +135,7 @@ start_cluster 3 1 {tags {external:skip cluster}} {
 
         # Move the slot to other primary
         R 1 cluster bumpepoch
-        R 1 cluster setslot [R 1 cluster keyslot FOO] node [R 1 cluster myid]
+        R 1 cluster setslot [R 1 cluster keyslot FOO] node [R 1 cluster myid] timeout 30000
 
         # Waiting for dirty slot update.
         wait_for_log_messages 0 {"*Deleting keys in dirty slot*"} 0 1000 10
