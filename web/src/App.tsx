@@ -3,7 +3,16 @@ import { Link, matchRoute, useRoute } from "./router";
 import { useSession } from "./session";
 import { Mark } from "./components/ui";
 import { pageview } from "./beacon";
-import { About, Contact, Landing, Legal, NotFound, Pricing, Security, Trust } from "./pages/public";
+import { Landing, NotFound } from "./pages/public";
+
+const PublicInfo = {
+  Pricing: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Pricing }))),
+  About: lazy(() => import("./pages/public-info").then((m) => ({ default: m.About }))),
+  Trust: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Trust }))),
+  Contact: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Contact }))),
+  Legal: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Legal }))),
+  Security: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Security }))),
+};
 
 const AuthPages = {
   Login: lazy(() => import("./pages/auth").then((m) => ({ default: m.Login }))),
@@ -122,19 +131,19 @@ export function App() {
   }
   const page = {
     "/": <Landing />,
-    "/pricing": <Pricing />,
-    "/about": <About />,
-    "/trust": <Trust />,
-    "/contact": <Contact />,
-    "/privacy": <Legal kind="privacy" />,
-    "/terms": <Legal kind="terms" />,
-    "/security": <Security />,
+    "/pricing": <PublicInfo.Pricing />,
+    "/about": <PublicInfo.About />,
+    "/trust": <PublicInfo.Trust />,
+    "/contact": <PublicInfo.Contact />,
+    "/privacy": <PublicInfo.Legal kind="privacy" />,
+    "/terms": <PublicInfo.Legal kind="terms" />,
+    "/security": <PublicInfo.Security />,
     "/login": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><AuthPages.Login /></Suspense>,
     "/register": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><AuthPages.Register /></Suspense>,
     "/verify": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><AuthPages.Verify /></Suspense>,
     "/forgot": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><AuthPages.Forgot /></Suspense>,
   }[r.name] ?? <NotFound />;
-  return <div className="site"><a href="#main" className="skip">Skip to content</a><PublicHeader /><main id="main">{page}</main><Footer /></div>;
+  return <div className="site"><a href="#main" className="skip">Skip to content</a><PublicHeader /><main id="main"><Suspense fallback={<div className="center-screen muted">Loading…</div>}>{page}</Suspense></main><Footer /></div>;
 }
 
 function titleFor(name: string) {
