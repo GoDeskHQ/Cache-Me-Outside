@@ -148,6 +148,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/memory/banks/{bank}/brief", s.authed(s.brief))
 	m.HandleFunc("GET /api/memory/banks/{bank}/reflect", s.authed(s.reflect))
 	m.HandleFunc("POST /api/memory/banks/{bank}/sweep", s.authed(s.sweepMemories))
+	s.registerBuildCacheRoutes(m)
 	m.HandleFunc("GET /api/memory/banks/{bank}/export", s.authed(s.audited("memory.export", s.exportMemories)))
 	m.HandleFunc("POST /api/memory/banks/{bank}/import", s.authed(s.audited("memory.import", s.importMemories)))
 	m.HandleFunc("POST /api/memory/banks/{bank}/artifacts", s.authed(s.putArtifact))

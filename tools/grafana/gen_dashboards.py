@@ -1,9 +1,11 @@
 """Generate Grafana dashboards for CMO metrics (plan #131).
 
 The OTLP push from tools/otlp (#40) goes to Prometheus's OTLP receiver
-(--web.enable-otlp-receiver), which turns `cmo.keyspace.hits` into
-`cmo_keyspace_hits` (counters get a `_total` suffix). This writes provisioned
-dashboard JSON under deploy/grafana/dashboards.
+(--web.enable-otlp-receiver), which turns cmo.keyspace.hits into
+cmo_keyspace_hits (counters get a _total suffix). Control-plane and
+RailYard shared build-cache metrics are scraped from cmod's authenticated
+/api/admin/metrics endpoint. This writes provisioned dashboard JSON under
+deploy/grafana/dashboards.
 """
 import json
 import os
@@ -34,6 +36,19 @@ TENANT = [
     ("Tenant evictions", 'rate(cmo_keys_evicted_total{db="$db"}[5m])', "ops", "timeseries"),
 ]
 
+CONTROL_PLANE = [
+    ("Control-plane HTTP requests", 'sum by (route) (rate(cmo_http_requests_total[5m]))', "reqps", "timeseries"),
+    ("Control-plane HTTP latency", 'sum by (route) (rate(cmo_http_request_duration_seconds_sum[5m])) / clamp_min(sum by (route) (rate(cmo_http_request_duration_seconds_count[5m])), 1)', "s", "timeseries"),
+    ("Instances reporting", 'cmo_instances_reporting', "none", "stat"),
+    ("Control-plane goroutines", 'cmo_goroutines', "none", "timeseries"),
+    ("Build-cache entries", 'cmo_build_cache_entries_total', "none", "stat"),
+    ("Build-cache bytes indexed", 'cmo_build_cache_bytes_total', "bytes", "stat"),
+    ("Build-cache hit ratio", 'rate(cmo_build_cache_hits_total[5m]) / clamp_min(rate(cmo_build_cache_hits_total[5m]) + rate(cmo_build_cache_misses_total[5m]), 1)', "percentunit", "stat"),
+    ("Build-cache hits vs misses", 'rate(cmo_build_cache_hits_total[5m]) or rate(cmo_build_cache_misses_total[5m])', "ops", "timeseries"),
+    ("Build-cache evictions", 'rate(cmo_build_cache_evictions_total[5m])', "ops", "timeseries"),
+    ("Build-cache active leases", 'cmo_build_cache_active_leases', "none", "timeseries"),
+]
+
 
 def panels(spec):
     out = []
@@ -58,8 +73,11 @@ def dashboard(uid, title, spec, tenant_var=False):
 
 
 def build():
-    return {"cmo-overview.json": dashboard("cmo-overview", "Cache Me Outside: overview", OVERVIEW),
-            "cmo-tenant.json": dashboard("cmo-tenant", "Cache Me Outside: tenant", TENANT, True)}
+    return {
+        "cmo-overview.json": dashboard("cmo-overview", "Cache Me Outside: overview", OVERVIEW),
+        "cmo-tenant.json": dashboard("cmo-tenant", "Cache Me Outside: tenant", TENANT, True),
+        "cmo-control-plane.json": dashboard("cmo-control-plane", "Cache Me Outside: control plane & build cache", CONTROL_PLANE),
+    }
 
 
 def main(outdir):

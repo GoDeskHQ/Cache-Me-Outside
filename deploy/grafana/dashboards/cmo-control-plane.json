@@ -1,0 +1,328 @@
+{
+  "uid": "cmo-control-plane",
+  "title": "Cache Me Outside: control plane & build cache",
+  "schemaVersion": 39,
+  "tags": [
+    "cache-me-outside"
+  ],
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "panels": [
+    {
+      "id": 1,
+      "type": "timeseries",
+      "title": "Control-plane HTTP requests",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cmo-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "reqps"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cmo-prom"
+          },
+          "expr": "sum by (route) (rate(cmo_http_requests_total[5m]))"
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "type": "timeseries",
+      "title": "Control-plane HTTP latency",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cmo-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 0
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "s"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cmo-prom"
+          },
+          "expr": "sum by (route) (rate(cmo_http_request_duration_seconds_sum[5m])) / clamp_min(sum by (route) (rate(cmo_http_request_duration_seconds_count[5m])), 1)"
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "Instances reporting",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cmo-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cmo-prom"
+          },
+          "expr": "cmo_instances_reporting"
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "type": "timeseries",
+      "title": "Control-plane goroutines",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cmo-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 8
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cmo-prom"
+          },
+          "expr": "cmo_goroutines"
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "Build-cache entries",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cmo-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cmo-prom"
+          },
+          "expr": "cmo_build_cache_entries_total"
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "Build-cache bytes indexed",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cmo-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 16
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "bytes"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cmo-prom"
+          },
+          "expr": "cmo_build_cache_bytes_total"
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "type": "stat",
+      "title": "Build-cache hit ratio",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cmo-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "percentunit"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cmo-prom"
+          },
+          "expr": "rate(cmo_build_cache_hits_total[5m]) / clamp_min(rate(cmo_build_cache_hits_total[5m]) + rate(cmo_build_cache_misses_total[5m]), 1)"
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "timeseries",
+      "title": "Build-cache hits vs misses",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cmo-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 24
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cmo-prom"
+          },
+          "expr": "rate(cmo_build_cache_hits_total[5m]) or rate(cmo_build_cache_misses_total[5m])"
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "timeseries",
+      "title": "Build-cache evictions",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cmo-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 0,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "ops"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cmo-prom"
+          },
+          "expr": "rate(cmo_build_cache_evictions_total[5m])"
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "timeseries",
+      "title": "Build-cache active leases",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "cmo-prom"
+      },
+      "gridPos": {
+        "h": 8,
+        "w": 12,
+        "x": 12,
+        "y": 32
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "none"
+        },
+        "overrides": []
+      },
+      "targets": [
+        {
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "cmo-prom"
+          },
+          "expr": "cmo_build_cache_active_leases"
+        }
+      ]
+    }
+  ],
+  "templating": {
+    "list": []
+  }
+}
