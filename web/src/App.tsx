@@ -1,14 +1,32 @@
-import { useEffect, useState } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { Link, matchRoute, useRoute } from "./router";
 import { useSession } from "./session";
 import { Mark } from "./components/ui";
 import { pageview } from "./beacon";
-import { Contact, Landing, Legal, NotFound, Pricing, Security } from "./pages/public";
-import { Forgot, Login, Register, Verify } from "./pages/auth";
-import { Account, Billing, InstanceDetail, Instances, Activity } from "./pages/app";
-import { Memory } from "./pages/memory";
-import { Monitoring } from "./pages/monitoring";
-import { Audit, CRM, Coupons, Heatmap, Ops } from "./pages/admin";
+import { About, Contact, Landing, Legal, NotFound, Pricing, Security, Trust } from "./pages/public";
+
+const AuthPages = {
+  Login: lazy(() => import("./pages/auth").then((m) => ({ default: m.Login }))),
+  Register: lazy(() => import("./pages/auth").then((m) => ({ default: m.Register }))),
+  Verify: lazy(() => import("./pages/auth").then((m) => ({ default: m.Verify }))),
+  Forgot: lazy(() => import("./pages/auth").then((m) => ({ default: m.Forgot }))),
+};
+const AppPages = {
+  Instances: lazy(() => import("./pages/app").then((m) => ({ default: m.Instances }))),
+  InstanceDetail: lazy(() => import("./pages/app").then((m) => ({ default: m.InstanceDetail }))),
+  Billing: lazy(() => import("./pages/app").then((m) => ({ default: m.Billing }))),
+  Account: lazy(() => import("./pages/app").then((m) => ({ default: m.Account }))),
+  Activity: lazy(() => import("./pages/app").then((m) => ({ default: m.Activity }))),
+  Memory: lazy(() => import("./pages/memory").then((m) => ({ default: m.Memory }))),
+  Monitoring: lazy(() => import("./pages/monitoring").then((m) => ({ default: m.Monitoring }))),
+};
+const AdminPages = {
+  Ops: lazy(() => import("./pages/admin").then((m) => ({ default: m.Ops }))),
+  Heatmap: lazy(() => import("./pages/admin").then((m) => ({ default: m.Heatmap }))),
+  CRM: lazy(() => import("./pages/admin").then((m) => ({ default: m.CRM }))),
+  Coupons: lazy(() => import("./pages/admin").then((m) => ({ default: m.Coupons }))),
+  Audit: lazy(() => import("./pages/admin").then((m) => ({ default: m.Audit }))),
+};
 
 function ThemeToggle() {
   const [t, setT] = useState<string>(() => (typeof localStorage !== "undefined" && localStorage.getItem("cmo.theme")) || "auto");
@@ -26,7 +44,7 @@ function PublicHeader() {
   return (
     <header className="top">
       <Link to="/" className="brand"><Mark /><span>Cache Me Outside</span></Link>
-      <nav aria-label="Main"><Link to="/pricing">Pricing</Link><Link to="/security">Security</Link><Link to="/contact">Contact</Link></nav>
+      <nav aria-label="Main"><Link to="/pricing">Pricing</Link><Link to="/about">About</Link><Link to="/trust">Trust</Link><Link to="/security">Security</Link><Link to="/contact">Contact</Link></nav>
       <div className="row"><ThemeToggle />{me ? <Link to={me.is_admin ? "/admin" : "/app"} className="btn btn--sm">Console</Link> : <><Link to="/login" className="navlink">Sign in</Link><Link to="/register" className="btn btn--sm btn--primary">Get started</Link></>}</div>
     </header>
   );
@@ -36,7 +54,7 @@ function Footer() {
   return (
     <footer className="foot">
       <div className="brand brand--quiet"><Mark size={24} /><span>Cache Me Outside</span></div>
-      <nav aria-label="Legal"><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/security">Security</Link><Link to="/contact">Contact</Link></nav>
+      <nav aria-label="Legal"><Link to="/about">About</Link><Link to="/trust">Trust</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/security">Security</Link><Link to="/contact">Contact</Link></nav>
       <p className="fine">© {new Date().getFullYear()} Cache Me Outside</p>
     </footer>
   );
@@ -64,7 +82,7 @@ function Console({ admin, children }: { admin?: boolean; children: React.ReactNo
         </nav>
         <div className="side__foot"><span className="fine">{me.user.email}</span><div className="row"><ThemeToggle /><button className="link" onClick={async () => { await signOut(); go("/"); }}>Sign out</button></div></div>
       </aside>
-      <main className="dash__main" id="main">{children}</main>
+      <main className="dash__main" id="main"><Suspense fallback={<div className="center-screen muted">Loading…</div>}>{children}</Suspense></main>
     </div>
   );
 }
@@ -72,24 +90,86 @@ function Console({ admin, children }: { admin?: boolean; children: React.ReactNo
 export function App() {
   const { path } = useRoute();
   const r = matchRoute(path);
-  useEffect(() => { pageview(path); if (typeof document !== "undefined") document.title = titleFor(r.name); }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    pageview(path);
+    if (typeof document !== "undefined") {
+      document.title = titleFor(r.name);
+      const desc = descriptionFor(r.name);
+      const el = document.querySelector('meta[name="description"]');
+      if (el && desc) el.setAttribute("content", desc);
+    }
+  }, [path]); // eslint-disable-line react-hooks/exhaustive-deps
 
   if (r.name.startsWith("/app")) {
-    const page = r.name === "/app/instance" ? <InstanceDetail id={r.param!} /> : r.name === "/app/memory" ? <Memory /> : r.name === "/app/monitoring" ? <Monitoring /> : r.name === "/app/billing" ? <Billing /> : r.name === "/app/account" ? <Account /> : r.name === "/app/activity" ? <Activity /> : <Instances />;
+    const page = r.name === "/app/instance" ? <AppPages.InstanceDetail id={r.param!} />
+      : r.name === "/app/memory" ? <AppPages.Memory />
+      : r.name === "/app/monitoring" ? <AppPages.Monitoring />
+      : r.name === "/app/billing" ? <AppPages.Billing />
+      : r.name === "/app/account" ? <AppPages.Account />
+      : r.name === "/app/activity" ? <AppPages.Activity />
+      : <AppPages.Instances />;
     return <Console>{page}</Console>;
   }
   if (r.name.startsWith("/admin")) {
-    const page = { "/admin/heatmap": <Heatmap />, "/admin/crm": <CRM />, "/admin/coupons": <Coupons />, "/admin/ops": <Ops />, "/admin/audit": <Audit /> }[r.name];
+    const page = {
+      "/admin/heatmap": <AdminPages.Heatmap />,
+      "/admin/crm": <AdminPages.CRM />,
+      "/admin/coupons": <AdminPages.Coupons />,
+      "/admin/ops": <AdminPages.Ops />,
+      "/admin/audit": <AdminPages.Audit />,
+    }[r.name];
     return <Console admin>{page}</Console>;
   }
   const page = {
-    "/": <Landing />, "/pricing": <Pricing />, "/contact": <Contact />, "/privacy": <Legal kind="privacy" />, "/terms": <Legal kind="terms" />,
-    "/security": <Security />, "/login": <Login />, "/register": <Register />, "/verify": <Verify />, "/forgot": <Forgot />,
+    "/": <Landing />,
+    "/pricing": <Pricing />,
+    "/about": <About />,
+    "/trust": <Trust />,
+    "/contact": <Contact />,
+    "/privacy": <Legal kind="privacy" />,
+    "/terms": <Legal kind="terms" />,
+    "/security": <Security />,
+    "/login": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><AuthPages.Login /></Suspense>,
+    "/register": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><AuthPages.Register /></Suspense>,
+    "/verify": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><AuthPages.Verify /></Suspense>,
+    "/forgot": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><AuthPages.Forgot /></Suspense>,
   }[r.name] ?? <NotFound />;
   return <div className="site"><a href="#main" className="skip">Skip to content</a><PublicHeader /><main id="main">{page}</main><Footer /></div>;
 }
 
 function titleFor(name: string) {
-  const t: Record<string, string> = { "/": "Managed cache, kept on your desk", "/pricing": "Pricing", "/contact": "Contact", "/privacy": "Privacy", "/terms": "Terms", "/security": "Security", "/login": "Sign in", "/register": "Create account", "/verify": "Verify email", "/forgot": "Reset password", "404": "Page not found", "/admin/audit": "Audit log", "/app/memory": "Agent memory", "/app/monitoring": "Monitoring", "/app/activity": "Activity" };
+  const t: Record<string, string> = {
+    "/": "Managed cache, kept on your desk",
+    "/pricing": "Pricing",
+    "/about": "About",
+    "/trust": "Trust & Compliance",
+    "/contact": "Contact",
+    "/privacy": "Privacy",
+    "/terms": "Terms",
+    "/security": "Security",
+    "/login": "Sign in",
+    "/register": "Create account",
+    "/verify": "Verify email",
+    "/forgot": "Reset password",
+    "404": "Page not found",
+    "/admin/audit": "Audit log",
+    "/app/memory": "Agent memory",
+    "/app/monitoring": "Monitoring",
+    "/app/activity": "Activity",
+  };
   return (t[name] ?? "Console") + " · Cache Me Outside";
+}
+
+function descriptionFor(name: string) {
+  const d: Record<string, string> = {
+    "/": "Managed RESP-compatible cache instances with ACL users, scoped keys, Prometheus and Grafana metrics, and encryption at rest.",
+    "/pricing": "Simple monthly pricing for Starter, Standard, and Pro managed RESP-compatible cache instances with ACL users and encryption at rest.",
+    "/about": "Learn how GoDesk builds Cache Me Outside: managed and self-hostable RESP-compatible caching with headless CLI, desktop app, and strict key isolation.",
+    "/trust": "Security controls, encryption at rest, Argon2id authentication, zero-cookie analytics, and auditability for Cache Me Outside.",
+    "/security": "How Cache Me Outside protects accounts, payments, and instance data, plus vulnerability disclosure details.",
+    "/privacy": "What data Cache Me Outside collects, how zero-cookie analytics respect DNT and GPC, and how to manage or delete your account.",
+    "/terms": "Terms of service, acceptable use, billing, and SMS notification terms for Cache Me Outside.",
+    "/contact": "Contact the GoDesk team about Cache Me Outside plans, self-hosted deployments, or custom memory allocations.",
+  };
+  return d[name] ?? "";
 }

@@ -116,8 +116,8 @@ export function Migrate({ base, creds }: { base: string; creds: Creds }) {
   }
   return (
     <div className="form">
-      <p className="muted">Copy keys from any Redis or Valkey server into this instance with their values and remaining TTL. The source address is used for this run only and is never stored or logged.</p>
-      <Field label="Source URI" hint="redis://user:password@host:6379/0 or rediss:// for TLS."><input type="password" autoComplete="off" spellCheck={false} value={f.source_uri} onChange={(e) => setF({ ...f, source_uri: e.target.value })} placeholder="redis://host:6379" /></Field>
+      <p className="muted">Copy keys from any RESP-compatible cache server into this instance with their values and remaining TTL. The source address is used for this run only and is never stored or logged.</p>
+      <Field label="Source URI" hint="RESP connection URI with user:password@host:6379/0 (use TLS scheme for encrypted links)."><input type="password" autoComplete="off" spellCheck={false} value={f.source_uri} onChange={(e) => setF({ ...f, source_uri: e.target.value })} placeholder="cache-host:6379" /></Field>
       <div className="grid4">
         <Field label="Key prefix" hint="Optional."><input value={f.prefix} onChange={(e) => setF({ ...f, prefix: e.target.value })} placeholder="cache:" /></Field>
         <Field label="Batch size"><input type="number" min={1} max={5000} value={f.batch_size} onChange={(e) => setF({ ...f, batch_size: Number(e.target.value) })} /></Field>

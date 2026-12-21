@@ -11,9 +11,23 @@ BASE="http://127.0.0.1:$PORT"
 CMO_DATABASE_URL="sqlite://$TMP/smoke.db" CMO_WEB_DIR="$DIST" CMO_LISTEN="127.0.0.1:$PORT" CMO_SECURE_COOKIES=false "$BIN" serve >"$TMP/log" 2>&1 &
 PID=$!
 trap 'kill $PID 2>/dev/null || true; rm -rf "$TMP"' EXIT
+# Wait up to about 2 minutes for cmod to answer /api/health. The old limit was about
+# 10 seconds, which a loaded CI runner can exceed while cmod opens and migrates
+# its SQLite database (startup took 24 s under a 0.02 CPU cap), so the smoke
+# failed with "cmod did not start" and an empty log although cmod was healthy.
+# Stop early if cmod exits, and always print its log and state on failure.
 i=0
-until curl -fsS "$BASE/api/health" >/dev/null 2>&1; do
-  i=$((i + 1)); [ $i -gt 50 ] && { cat "$TMP/log"; echo "cmod did not start"; exit 1; }
+until curl -fsS --max-time 5 "$BASE/api/health" >/dev/null 2>&1; do
+  if ! kill -0 "$PID" 2>/dev/null; then
+    status=0; wait "$PID" || status=$?
+    echo "cmod exited with status $status before answering /api/health"
+    cat "$TMP/log"; echo "cmod did not start"; exit 1
+  fi
+  i=$((i + 1))
+  if [ $i -gt 600 ]; then
+    echo "cmod still running but /api/health did not answer after $i attempts"
+    cat "$TMP/log"; echo "cmod did not start"; exit 1
+  fi
   sleep 0.2
 done
 fail() { echo "smoke FAILED: $*"; exit 1; }

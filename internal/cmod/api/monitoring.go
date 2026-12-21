@@ -248,10 +248,17 @@ func (s *Server) liveDetail(r *http.Request, x *monRow, o rp.Options) {
 		if txt, ok := v.(string); ok {
 			all := rp.ParseInfo(txt)
 			keep := map[string]string{}
-			for _, k := range []string{"redis_version", "valkey_version", "server_name", "uptime_in_seconds", "evicted_keys", "expired_keys", "keyspace_hits", "keyspace_misses", "instantaneous_ops_per_sec", "used_memory_human", "maxmemory_human", "connected_clients", "total_commands_processed"} {
+			for _, k := range []string{"cmo_version", "server_name", "uptime_in_seconds", "evicted_keys", "expired_keys", "keyspace_hits", "keyspace_misses", "instantaneous_ops_per_sec", "used_memory_human", "maxmemory_human", "connected_clients", "total_commands_processed"} {
 				if v, ok := all[k]; ok {
 					keep[k] = v
 				}
+			}
+			if v := all["cmo_version"]; v != "" {
+				keep["engine_version"] = v
+			} else if v := all["valkey_version"]; v != "" {
+				keep["engine_version"] = v
+			} else if v := all["redis_version"]; v != "" {
+				keep["engine_version"] = v
 			}
 			x.Info = keep
 		}
@@ -302,7 +309,7 @@ func (s *Server) grafanaDashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	d := map[string]any{
 		"title": "Cache Me Outside: my instances", "uid": "cmo-user-" + uid, "schemaVersion": 39, "version": 1, "refresh": "30s",
-		"tags": []string{"cache-me-outside", "valkey", "redis"}, "time": map[string]any{"from": "now-6h", "to": "now"},
+		"tags": []string{"cache-me-outside", "cache", "monitoring"}, "time": map[string]any{"from": "now-6h", "to": "now"},
 		"templating": map[string]any{"list": []any{
 			map[string]any{"name": "datasource", "type": "datasource", "query": "prometheus", "label": "Data source"},
 			map[string]any{"name": "instance", "type": "custom", "query": strings.Join(names, ","), "multi": true, "includeAll": true, "current": map[string]any{"text": "All", "value": "$__all"}, "allValue": sel},

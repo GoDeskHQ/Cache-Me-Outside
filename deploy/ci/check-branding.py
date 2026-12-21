@@ -61,6 +61,19 @@ FORBIDDEN = [
 ]
 
 
+# User-facing web app, marketing shell, and public server-rendered copy must
+# never leak external cache product names (Redis / Valkey). Protocol wire tests
+# and internal compatibility helpers are excluded.
+USER_FACING_PREFIXES = (
+    "web/index.html",
+    "web/src/",
+    "internal/cmod/api/public.go",
+    "internal/cmod/api/crawl.go",
+)
+USER_FACING_SKIP = {"web/src/app.test.tsx"}
+USER_FACING_FORBIDDEN = re.compile(r"\b(redis|valkey)\b", re.I)
+
+
 def tracked():
     out = subprocess.run(["git", "ls-files", "-z"], check=True, capture_output=True).stdout
     return [p for p in out.decode().split("\0") if p]
@@ -87,6 +100,20 @@ for path in files:
         for rx, why in FORBIDDEN:
             if rx.search(line):
                 problems.append("%s:%d: %s: %s" % (path, n, why, line.strip()[:100]))
+
+for path in files:
+    if path in USER_FACING_SKIP or not path.startswith(USER_FACING_PREFIXES):
+        continue
+    if path.lower().endswith(IMAGE_EXT) or not os.path.isfile(path):
+        continue
+    try:
+        with open(path, encoding="utf-8") as fh:
+            lines = fh.read().splitlines()
+    except (UnicodeDecodeError, OSError):
+        continue
+    for n, line in enumerate(lines, 1):
+        if USER_FACING_FORBIDDEN.search(line):
+            problems.append("%s:%d: outside product name in user-facing surface: %s" % (path, n, line.strip()[:100]))
 
 if problems:
     print("\n".join(problems))

@@ -1,6 +1,6 @@
 # Cache Me Outside
 
-Cache Me Outside (CMO) is a high-performance, Redis-protocol-compatible caching platform from GoDesk: an in-memory data store with a management API, command-line tooling, Docker and Kubernetes deployment, and a web console. Existing clients that speak the RESP wire protocol keep working without changes.
+Cache Me Outside (CMO) is a high-performance, RESP-protocol-compatible caching platform from GoDesk: an in-memory data store with a management API, command-line tooling, Docker and Kubernetes deployment, and a web console. Existing clients that speak the RESP wire protocol keep working without changes.
 
 > Status: the engine and the deploy tooling are working and tested. The production web app, user accounts, desktop app, and release pipeline are being built; see [docs/PLAN-2026-12.md](docs/PLAN-2026-12.md).
 

@@ -21,7 +21,7 @@ export function Instances() {
   }
   return (
     <>
-      <header className="dash__head"><div><h1>Instances</h1><p className="muted">Redis-compatible caches you own. Only you can see them.</p></div></header>
+      <header className="dash__head"><div><h1>Instances</h1><p className="muted">Managed RESP-compatible cache instances you own. Only you can see them.</p></div></header>
       {error && <Notice kind="error">{error}</Notice>}
       <div className="table surface" role="table" aria-label="Your instances">
         <div className="tr th" role="row"><span>Name</span><span>Status</span><span>Memory</span><span>Eviction</span><span>Encryption</span><span>Created</span></div>
@@ -322,7 +322,7 @@ export function Connect({ base, users }: { base: string; users: string[] }) {
   const sel = user && users.includes(user) ? user : "";
   // The users list is part of the path, so adding or removing an ACL user refetches.
   const info = useApi<ConnectInfo>(base + "/connect?v=" + encodeURIComponent(users.join(",")) + (sel ? "&user=" + encodeURIComponent(sel) : ""));
-  const [tab, setTab] = useState("redis-cli");
+  const [tab, setTab] = useState("cmo-cli");
   const d = info.data;
   const s = d?.snippets.find((x) => x.client === tab) ?? d?.snippets[0];
   return (
@@ -333,7 +333,7 @@ export function Connect({ base, users }: { base: string; users: string[] }) {
       </div>
       {info.error && <Notice kind="error">{info.error}</Notice>}
       {d && s && <>
-        <p className="muted">Works with any Redis-compatible client. {d.endpoint.tls ? "TLS is required." : "TLS is off for this deployment."} Passwords are never shown here: export <code>{d.password_env}</code> with the ACL user password you saved when you created it.</p>
+        <p className="muted">Works with any RESP-compatible client. {d.endpoint.tls ? "TLS is required." : "TLS is off for this deployment."} Passwords are never shown here: export <code>{d.password_env}</code> with the ACL user password you saved when you created it.</p>
         <div className="connstr"><code className="secret">{d.connection_string}</code><Copy text={d.connection_string} /></div>
         <nav className="pipeline tabs" role="tablist" aria-label="Client">
           {d.snippets.map((x) => <button key={x.client} role="tab" aria-selected={x.client === s.client} className={x.client === s.client ? "on" : ""} onClick={() => setTab(x.client)}>{x.title}</button>)}
