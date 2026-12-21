@@ -85,25 +85,31 @@ type monAlert struct {
 }
 
 type monRow struct {
-	ID         string            `json:"id"`
-	Name       string            `json:"name"`
-	Status     string            `json:"status"`
-	Health     string            `json:"health"`
-	Source     string            `json:"source"`
-	Encryption string            `json:"encryption"`
-	TLS        bool              `json:"tls"`
-	MaxBytes   int64             `json:"max_memory_bytes"`
-	UsedBytes  int64             `json:"used_memory_bytes"`
-	Keys       int64             `json:"keys"`
-	OpsPerSec  float64           `json:"ops_per_sec"`
-	HitRatio   float64           `json:"hit_ratio"`
-	Clients    int64             `json:"connected_clients"`
-	LatencyMs  float64           `json:"latency_ms"`
-	Reachable  bool              `json:"reachable"`
-	UpdatedAt  int64             `json:"updated_at"`
-	Info       map[string]string `json:"info,omitempty"`
-	Slowlog    []slowEntry       `json:"slowlog"`
-	Series     []monSample       `json:"series"`
+	ID              string            `json:"id"`
+	Name            string            `json:"name"`
+	Status          string            `json:"status"`
+	Health          string            `json:"health"`
+	Source          string            `json:"source"`
+	Encryption      string            `json:"encryption"`
+	TLS             bool              `json:"tls"`
+	MaxBytes        int64             `json:"max_memory_bytes"`
+	UsedBytes       int64             `json:"used_memory_bytes"`
+	Keys            int64             `json:"keys"`
+	OpsPerSec       float64           `json:"ops_per_sec"`
+	HitRatio        float64           `json:"hit_ratio"`
+	Clients         int64             `json:"connected_clients"`
+	LatencyMs       float64           `json:"latency_ms"`
+	Reachable       bool              `json:"reachable"`
+	DiskFreeBytes   int64             `json:"disk_free_bytes,omitempty"`
+	DiskTotalBytes  int64             `json:"disk_total_bytes,omitempty"`
+	PersistBytes    int64             `json:"persist_bytes,omitempty"`
+	PersistMaxBytes int64             `json:"persist_max_bytes,omitempty"`
+	DiskGuardActive bool              `json:"disk_guard_active,omitempty"`
+	DiskGuardReason string            `json:"disk_guard_reason,omitempty"`
+	UpdatedAt       int64             `json:"updated_at"`
+	Info            map[string]string `json:"info,omitempty"`
+	Slowlog         []slowEntry       `json:"slowlog"`
+	Series          []monSample       `json:"series"`
 }
 
 func (s *Server) monitoringOverview(w http.ResponseWriter, r *http.Request) {
@@ -140,12 +146,13 @@ func (s *Server) monitoringOverview(w http.ResponseWriter, r *http.Request) {
 				node = &n
 				if !hostSeen[n.Name] {
 					hostSeen[n.Name] = true
-					hosts = append(hosts, monHost{Name: n.Name, Healthy: n.Healthy && !n.Stale, Settling: n.Settling, LastStunMs: n.LastStunMs, Platform: n.Platform})
+					hosts = append(hosts, monHost{Name: n.Name, Healthy: n.Healthy && !n.Stale, Settling: n.Settling, LastStunMs: n.LastStunMs, Platform: n.Platform, Disk: n.Disk})
 				}
 			}
 		}
 		if o, err := s.DB.ObservedFor(r.Context(), i.ID); err == nil && now-o.UpdatedAt < 300 {
 			x.Source, x.UsedBytes, x.Keys, x.OpsPerSec, x.HitRatio, x.Clients, x.UpdatedAt = "agent", o.UsedMemoryBytes, o.Keys, o.OpsPerSec, o.HitRatio, o.ConnectedClients, o.UpdatedAt
+			x.DiskFreeBytes, x.DiskTotalBytes, x.PersistBytes, x.PersistMaxBytes, x.DiskGuardActive, x.DiskGuardReason = o.DiskFreeBytes, o.DiskTotalBytes, o.PersistBytes, o.PersistMaxBytes, o.DiskGuardActive, o.DiskGuardReason
 			if o.MaxMemoryBytes > 0 {
 				x.MaxBytes = o.MaxMemoryBytes
 			}
@@ -185,6 +192,18 @@ func (s *Server) monitoringOverview(w http.ResponseWriter, r *http.Request) {
 		}
 		if x.LatencyMs > 50 {
 			alerts = append(alerts, monAlert{"warning", i.Name, "Round-trip latency above 50 ms."})
+		}
+		if x.DiskGuardActive {
+			x.Health = "degraded"
+			msg := "Persistence disk safety guard is active."
+			if x.DiskGuardReason != "" {
+				msg = "Persistence disk safety guard active: " + x.DiskGuardReason
+			}
+			alerts = append(alerts, monAlert{"critical", i.Name, msg})
+		} else if x.PersistMaxBytes > 0 && float64(x.PersistBytes)/float64(x.PersistMaxBytes) > 0.8 {
+			alerts = append(alerts, monAlert{"warning", i.Name, "Persistence storage above 80% of cap (" + strconv.Itoa(int(float64(x.PersistBytes)*100/float64(x.PersistMaxBytes))) + "%)."})
+		} else if x.DiskTotalBytes > 0 && float64(x.DiskFreeBytes)/float64(x.DiskTotalBytes) < 0.15 {
+			alerts = append(alerts, monAlert{"warning", i.Name, "Low persistence disk headroom (" + strconv.Itoa(int(float64(x.DiskFreeBytes)*100/float64(x.DiskTotalBytes))) + "% free)."})
 		}
 		for _, e := range x.Slowlog {
 			if e.DurationUs > 10000 {
@@ -227,6 +246,7 @@ type monHost struct {
 	Settling   bool            `json:"settling"`
 	LastStunMs int64           `json:"last_stun_ms,omitempty"`
 	Platform   json.RawMessage `json:"platform,omitempty"`
+	Disk       json.RawMessage `json:"disk,omitempty"`
 }
 
 // liveDetail reads INFO and SLOWLOG with the ACL credentials in the headers.
@@ -314,6 +334,8 @@ func (s *Server) grafanaDashboard(w http.ResponseWriter, r *http.Request) {
 			panel(4, 12, 8, "Connected clients", "redis_connected_clients"+f, "short"),
 			panel(5, 0, 16, "Evicted keys", "rate(redis_evicted_keys_total"+f+"[5m])", "short"),
 			panel(6, 12, 16, "Slowlog length", "redis_slowlog_length"+f, "short"),
+			panel(7, 0, 24, "Persistence disk free headroom", "cmo_persistence_disk_free_bytes"+f, "bytes"),
+			panel(8, 12, 24, "Persistence storage used", "cmo_persistence_dir_bytes"+f, "bytes"),
 		},
 	}
 	w.Header().Set("Content-Disposition", `attachment; filename="cache-me-outside-grafana.json"`)

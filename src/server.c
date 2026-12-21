@@ -61,6 +61,7 @@
 #include "forkless.h"
 #include "crdt/peer.h"
 #include "rdb_forkless.h"
+#include "cmo_disk.h"
 #include "tier/tier.h"
 
 #include "eval.h"
@@ -1757,6 +1758,7 @@ long long serverCron(struct aeEventLoop *eventLoop, long long id, void *clientDa
      * however to try every second is enough in case of 'hz' is set to
      * a higher frequency. */
     run_with_period(1000) {
+        cmoDiskCronTick();
         if ((server.aof_state == AOF_ON || server.aof_state == AOF_WAIT_REWRITE) &&
             server.aof_last_write_status == C_ERR) {
             flushAppendOnlyFile(0);
@@ -5373,6 +5375,9 @@ error:
  * DISK_ERROR_TYPE_RDB:     Don't accept writes: RDB errors.
  */
 int writeCommandsDeniedByDiskError(void) {
+    if (cmoDiskWritesDenied()) {
+        return DISK_ERROR_TYPE_CMO_DISK;
+    }
     if (server.stop_writes_on_bgsave_err && server.saveparamslen > 0 && server.lastbgsave_status == C_ERR) {
         return DISK_ERROR_TYPE_RDB;
     } else if (server.aof_state != AOF_OFF) {
@@ -5392,7 +5397,10 @@ int writeCommandsDeniedByDiskError(void) {
 
 sds writeCommandsGetDiskErrorMessage(int error_code) {
     sds ret = NULL;
-    if (error_code == DISK_ERROR_TYPE_RDB) {
+    if (error_code == DISK_ERROR_TYPE_CMO_DISK) {
+        ret = sdscatfmt(sdsempty(), "-MISCONF Persistence disk safety guard active: %s\r\n",
+                        server.cmo_disk_guard_reason[0] ? server.cmo_disk_guard_reason : "disk headroom or cap exceeded");
+    } else if (error_code == DISK_ERROR_TYPE_RDB) {
         ret = sdsdup(objectGetVal(shared.bgsaveerr));
     } else {
         ret = sdscatfmt(sdsempty(), "-MISCONF Errors writing to the AOF file: %s\r\n",
@@ -6869,6 +6877,8 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
 
         /* Forkless / bgiteration metrics */
         info = forkless_catInfo(info);
+        /* Persistence disk safety telemetry */
+        info = cmoDiskCatInfo(info);
     }
 
     /* Stats */
@@ -8251,6 +8261,7 @@ __attribute__((weak)) int main(int argc, char **argv) {
         aofLoadManifestFromDisk();
         cmoHybridOpen();
         loadDataFromDisk();
+        if (server.cmo_disk_auto_prune) cmoDiskPruneStaleFiles(1, 0);
         aofOpenIfNeededOnServerStart();
         aofDelHistoryFiles();
         if (server.cluster_enabled) {

@@ -168,6 +168,7 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		// Platform, Settling and LastStunMs come from cmo-agent's host
 		// detection and stun guard.
 		Platform   json.RawMessage `json:"platform"`
+		Disk       json.RawMessage `json:"disk"`
 		Settling   bool            `json:"settling"`
 		LastStunMs int64           `json:"last_stun_ms"`
 	}
@@ -182,7 +183,11 @@ func (s *Server) heartbeat(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "invalid platform report")
 		return
 	}
-	n := store.Node{Name: in.Name, Version: in.Version, Healthy: in.Healthy, Platform: in.Platform, LastStunMs: in.LastStunMs}
+	if len(in.Disk) > 4<<10 || (len(in.Disk) > 0 && !json.Valid(in.Disk)) {
+		writeErr(w, http.StatusBadRequest, "invalid disk report")
+		return
+	}
+	n := store.Node{Name: in.Name, Version: in.Version, Healthy: in.Healthy, Platform: in.Platform, Disk: in.Disk, LastStunMs: in.LastStunMs}
 	if in.Settling {
 		// Hold alarms for this node's instances while it settles after a live
 		// migration or pause.

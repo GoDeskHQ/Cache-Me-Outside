@@ -233,6 +233,8 @@ type Node struct {
 	Stale    bool   `json:"stale"`
 	// Platform is the agent's host report: hypervisor, container, memory, advice.
 	Platform json.RawMessage `json:"platform,omitempty"`
+	// Disk is the agent's host persistence filesystem headroom report.
+	Disk json.RawMessage `json:"disk,omitempty"`
 	// SettlingUntil holds alarms for the node after a live migration or pause.
 	SettlingUntil int64 `json:"settling_until,omitempty"`
 	Settling      bool  `json:"settling"`
@@ -240,13 +242,13 @@ type Node struct {
 }
 
 func (d *DB) Heartbeat(ctx context.Context, n Node) error {
-	_, err := d.exec(ctx, "INSERT INTO nodes (name, version, healthy, last_seen, platform, settling_until, last_stun_ms) VALUES (?,?,?,?,?,?,?) ON CONFLICT (name) DO UPDATE SET version = excluded.version, healthy = excluded.healthy, last_seen = excluded.last_seen, platform = CASE WHEN excluded.platform = '' THEN nodes.platform ELSE excluded.platform END, settling_until = CASE WHEN excluded.settling_until > nodes.settling_until THEN excluded.settling_until ELSE nodes.settling_until END, last_stun_ms = CASE WHEN excluded.last_stun_ms > 0 THEN excluded.last_stun_ms ELSE nodes.last_stun_ms END",
-		n.Name, n.Version, b2i(n.Healthy), d.unix(), string(n.Platform), n.SettlingUntil, n.LastStunMs)
+	_, err := d.exec(ctx, "INSERT INTO nodes (name, version, healthy, last_seen, platform, disk, settling_until, last_stun_ms) VALUES (?,?,?,?,?,?,?,?) ON CONFLICT (name) DO UPDATE SET version = excluded.version, healthy = excluded.healthy, last_seen = excluded.last_seen, platform = CASE WHEN excluded.platform = '' THEN nodes.platform ELSE excluded.platform END, disk = CASE WHEN excluded.disk = '' THEN nodes.disk ELSE excluded.disk END, settling_until = CASE WHEN excluded.settling_until > nodes.settling_until THEN excluded.settling_until ELSE nodes.settling_until END, last_stun_ms = CASE WHEN excluded.last_stun_ms > 0 THEN excluded.last_stun_ms ELSE nodes.last_stun_ms END",
+		n.Name, n.Version, b2i(n.Healthy), d.unix(), string(n.Platform), string(n.Disk), n.SettlingUntil, n.LastStunMs)
 	return err
 }
 
 func (d *DB) Nodes(ctx context.Context, staleAfter time.Duration) ([]Node, error) {
-	rows, err := d.query(ctx, "SELECT name, version, healthy, last_seen, platform, settling_until, last_stun_ms FROM nodes ORDER BY name")
+	rows, err := d.query(ctx, "SELECT name, version, healthy, last_seen, platform, disk, settling_until, last_stun_ms FROM nodes ORDER BY name")
 	if err != nil {
 		return nil, err
 	}
@@ -255,12 +257,15 @@ func (d *DB) Nodes(ctx context.Context, staleAfter time.Duration) ([]Node, error
 	for rows.Next() {
 		var n Node
 		var h int
-		var p string
-		if err := rows.Scan(&n.Name, &n.Version, &h, &n.LastSeen, &p, &n.SettlingUntil, &n.LastStunMs); err != nil {
+		var p, dk string
+		if err := rows.Scan(&n.Name, &n.Version, &h, &n.LastSeen, &p, &dk, &n.SettlingUntil, &n.LastStunMs); err != nil {
 			return nil, err
 		}
 		if p != "" {
 			n.Platform = json.RawMessage(p)
+		}
+		if dk != "" {
+			n.Disk = json.RawMessage(dk)
 		}
 		n.Settling = n.SettlingUntil > d.unix()
 		n.Healthy = h == 1

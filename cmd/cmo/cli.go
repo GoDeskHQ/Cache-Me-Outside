@@ -55,6 +55,11 @@ Live import from Redis or Valkey:
 Client compatibility:
   cmo compat check --addr HOST:PORT [--tls] [--user USER] [--password-stdin]
 
+Persistence disk safety (headless):
+  cmo disk status --addr HOST:PORT [--tls] [--user USER] [--password-stdin]
+  cmo disk config --addr HOST:PORT [--min-free B] [--max-pct N] [--action skip-save|stop-writes] [--persist-max B] [--rdb-max B] [--aof-max B]
+  cmo disk prune --dir PATH [--dry-run]
+
 Server hosting (Linux):
   cmo host init|up|down|status|logs|backup|restore|upgrade|auto-update|uninstall
 
@@ -100,6 +105,8 @@ func run(args []string, e env) int {
 		err = cmdInstances(ctx, args[1:], e)
 	case "compat":
 		err = cmdCompat(ctx, args[1:], e)
+	case "disk", "persistence":
+		err = cmdDisk(ctx, args[1:], e)
 	case "migrate":
 		err = cmdMigrate(ctx, args[1:], e)
 	case "memory", "mem":

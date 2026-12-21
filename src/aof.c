@@ -32,6 +32,7 @@
 #include "listpack.h"
 #include "sds.h"
 #include "server.h"
+#include "cmo_disk.h"
 #include "tier/tier.h"
 #include "ordered_index.h"
 #include "bio.h"
@@ -1246,6 +1247,15 @@ void flushAppendOnlyFile(int force) {
      * While this will save us against the server being killed I don't think
      * there is much to do about the whole server stopping for power problems
      * or alike */
+
+    if (cmoDiskCheckAofAppend(sdslen(server.aof_buf)) != C_OK) {
+        if (server.cmo_disk_guard_action == CMO_DISK_GUARD_SKIP_SAVE) {
+            /* In skip-save mode, drop pending AOF growth cleanly so disk never fills
+             * and memory cannot grow unboundedly in aof_buf. */
+            sdsclear(server.aof_buf);
+        }
+        return;
+    }
 
     if (server.aof_flush_sleep && sdslen(server.aof_buf)) {
         usleep(server.aof_flush_sleep);
@@ -2636,6 +2646,9 @@ int rewriteAppendOnlyFileBackground(void) {
     pid_t childpid;
 
     if (hasActiveSaveOrChild()) return C_ERR;
+    if (cmoDiskCheckAofRewrite(cmoDiskEstimateSnapshotBytes(), NULL, 0) != C_OK) {
+        return C_ERR;
+    }
 
     if (dirCreateIfMissing(server.aof_dirname) == -1) {
         serverLog(LL_WARNING, "Can't open or create append-only dir %s: %s", server.aof_dirname, strerror(errno));

@@ -51,6 +51,7 @@
 #include "compression_stream.h"
 #include "forkless.h"
 #include "rdb_forkless.h"
+#include "cmo_disk.h"
 #include "tier/tier.h"
 
 #include <math.h>
@@ -1829,10 +1830,20 @@ int rdbSave(int req, char *filename, rdbSaveInfo *rsi, int rdbflags) {
     if (snapshotForklessInProgress()) snapshotForklessCancel();
     char cwd[MAXPATHLEN]; /* Current working dir path for error messages. */
 
+    if (cmoDiskCheckRdbSave(cmoDiskEstimateSnapshotBytes(), NULL, 0) != C_OK) {
+        return C_ERR;
+    }
+
     startSaving(rdbflags);
     snprintf(tmpfile, 256, "temp-%d.rdb", (int)getpid());
 
     if (rdbSaveInternal(req, tmpfile, rsi, rdbflags) != C_OK) {
+        stopSaving(0);
+        return C_ERR;
+    }
+
+    if (cmoDiskCheckRdbPostSave(tmpfile) != C_OK) {
+        unlink(tmpfile);
         stopSaving(0);
         return C_ERR;
     }
@@ -1907,6 +1918,10 @@ int rdbSaveBackground(int req, char *filename, rdbSaveInfo *rsi, int rdbflags) {
     pid_t childpid;
 
     if (hasActiveChildProcess()) return C_ERR;
+    if (cmoDiskCheckRdbSave(cmoDiskEstimateSnapshotBytes(), NULL, 0) != C_OK) {
+        server.lastbgsave_try = time(NULL);
+        return C_ERR;
+    }
     server.stat_rdb_saves++;
 
     if ((childpid = serverFork(CHILD_TYPE_RDB)) == 0) {
@@ -4522,6 +4537,9 @@ void saveCommand(client *c) {
     rsiptr = rdbPopulateSaveInfo(&rsi);
     if (rdbSave(REPLICA_REQ_NONE, server.rdb_filename, rsiptr, RDBFLAGS_NONE) == C_OK) {
         addReply(c, shared.ok);
+    } else if (server.cmo_disk_guard_active) {
+        addReplyErrorFormat(c, "MISCONF Persistence disk safety guard active: %s",
+                            server.cmo_disk_guard_reason);
     } else {
         addReplyErrorObject(c, shared.err);
     }
