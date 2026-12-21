@@ -12,6 +12,12 @@ import { auditQuery, heatAlpha, mergeAudit, uptime } from "./pages/admin";
 
 (globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
+// True while a route-level Suspense boundary (or the session gate) still shows
+// its "Loading…" placeholder. Page-internal "Loading…" text uses other markup.
+function showsRouteFallback(el: HTMLElement): boolean {
+  return Array.from(el.querySelectorAll("div.center-screen.muted")).some((n) => n.textContent === "Loading…");
+}
+
 async function render(path: string, me: any = null): Promise<string> {
   const el = document.createElement("div");
   document.body.appendChild(el);
@@ -23,6 +29,16 @@ async function render(path: string, me: any = null): Promise<string> {
   await act(async () => {
     await new Promise((r) => setTimeout(r, 10));
   });
+  // Wave 3 made the public info routes (pricing, about, trust, ...) lazy, so the
+  // first render can still show the Suspense "Loading…" fallback when a loaded CI
+  // runner resolves the chunk slowly. Wait for the rendered route content instead
+  // of a fixed delay; assertions are unchanged.
+  const deadline = Date.now() + 5000;
+  while (showsRouteFallback(el) && Date.now() < deadline) {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 20));
+    });
+  }
   const html = el.innerHTML;
   await act(async () => { root.unmount(); });
   el.remove();
@@ -176,5 +192,30 @@ describe("Chrome v-mode pattern attributes", () => {
   it("404 does not repeat the illustration text", async () => {
     const html = await render("/missing");
     expect(html.match(/Cache miss\./g)).toBeNull();
+  });
+});
+
+describe("Wave 3: 3D vault, hairline, and login wallpaper", () => {
+  it("renders the crystalline cache vault fallback on / and /login", async () => {
+    const homeHtml = await render("/");
+    expect(homeHtml).toContain('data-vault-3d="hero"');
+    expect(homeHtml).toContain("Crystalline memory ring and high-speed cache vault");
+
+    const loginHtml = await render("/login");
+    expect(loginHtml).toContain('data-vault-3d="backdrop"');
+    expect(loginHtml).toContain("auth__frost");
+    expect(loginHtml).toContain("auth__card");
+  });
+
+  it("renders Hairline strictly on hero (/) and 404 only", async () => {
+    const homeHtml = await render("/");
+    const nfHtml = await render("/does-not-exist");
+    expect(homeHtml).toContain('data-hairline="hero"');
+    expect(nfHtml).toContain('data-hairline="404"');
+
+    for (const p of ["/pricing", "/about", "/trust", "/security", "/contact", "/login"]) {
+      const html = await render(p);
+      expect(html).not.toContain("data-hairline=");
+    }
   });
 });
