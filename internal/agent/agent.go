@@ -42,6 +42,14 @@ type Observed struct {
 	OpsPerSec        float64 `json:"ops_per_sec"`
 	HitRatio         float64 `json:"hit_ratio"`
 	ConnectedClients int64   `json:"connected_clients"`
+	DiskFreeBytes    int64   `json:"disk_free_bytes,omitempty"`
+	DiskTotalBytes   int64   `json:"disk_total_bytes,omitempty"`
+	PersistBytes     int64   `json:"persist_bytes,omitempty"`
+	PersistMaxBytes  int64   `json:"persist_max_bytes,omitempty"`
+	DiskGuardActive  bool    `json:"disk_guard_active,omitempty"`
+	DiskGuardReason  string  `json:"disk_guard_reason,omitempty"`
+	DiskGuardTrips   int64   `json:"disk_guard_trips,omitempty"`
+	DiskPrunedFiles  int64   `json:"disk_pruned_files,omitempty"`
 }
 
 // Provider runs instances on this node.
@@ -209,6 +217,9 @@ func (a *Agent) heartbeat(ctx context.Context, healthy bool) error {
 	body := map[string]any{"name": a.Cfg.NodeName, "version": a.Cfg.Version, "healthy": healthy}
 	if a.Platform != nil {
 		body["platform"] = a.Platform
+	}
+	if d := StatDisk(a.Cfg.StateDir); d != nil {
+		body["disk"] = d
 	}
 	if a.Guard != nil {
 		d, _, n := a.Guard.Last()

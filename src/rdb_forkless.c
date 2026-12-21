@@ -15,6 +15,7 @@
 #include "server.h"
 #include "rdb.h"
 #include "rdb_forkless.h"
+#include "cmo_disk.h"
 #include "forkless.h"
 
 #include <errno.h>
@@ -219,6 +220,7 @@ int snapshotForklessStart(const char *filename) {
 
     if (active || isForkBgsaveInProgress() || isForklessSaveInProgress()) return C_ERR;
     if (!filename) return C_ERR;
+    if (cmoDiskCheckRdbSave(cmoDiskEstimateSnapshotBytes(), NULL, 0) != C_OK) return C_ERR;
 
     snprintf(temp_path, sizeof(temp_path), "temp-forkless-%d.rdb", (int)getpid());
     snprintf(finalfile, sizeof(finalfile), "%s", filename);

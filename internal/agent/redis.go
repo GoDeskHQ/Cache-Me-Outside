@@ -66,7 +66,12 @@ func (p *RedisProvider) dial(ctx context.Context, t Target) (*resp.Conn, error) 
 	return resp.Dial(ctx, resp.Options{Addr: t.Addr, Username: t.Username, Password: pw, Timeout: 5 * time.Second})
 }
 
-var allowedSettings = map[string]bool{"maxclients": true, "timeout": true, "notify-keyspace-events": true, "hz": true}
+var allowedSettings = map[string]bool{
+	"maxclients": true, "timeout": true, "notify-keyspace-events": true, "hz": true,
+	"cmo-disk-min-free": true, "cmo-disk-max-pct": true, "cmo-disk-guard-action": true,
+	"cmo-persist-max-bytes": true, "cmo-rdb-max-bytes": true, "cmo-aof-max-bytes": true,
+	"cmo-disk-auto-prune": true,
+}
 
 func (p *RedisProvider) Apply(ctx context.Context, d Desired) error {
 	t := p.Targets[d.ID]
@@ -177,7 +182,17 @@ func clipDetail(s string) string {
 func FromInfo(info map[string]string) Observed {
 	i := func(k string) int64 { n, _ := strconv.ParseInt(info[k], 10, 64); return n }
 	f := func(k string) float64 { n, _ := strconv.ParseFloat(info[k], 64); return n }
-	o := Observed{Status: "running", UsedMemoryBytes: i("used_memory"), MaxMemoryBytes: i("maxmemory"), ConnectedClients: i("connected_clients"), OpsPerSec: f("instantaneous_ops_per_sec")}
+	o := Observed{
+		Status: "running", UsedMemoryBytes: i("used_memory"), MaxMemoryBytes: i("maxmemory"),
+		ConnectedClients: i("connected_clients"), OpsPerSec: f("instantaneous_ops_per_sec"),
+		DiskFreeBytes: i("cmo_disk_fs_free_bytes"), DiskTotalBytes: i("cmo_disk_fs_total_bytes"),
+		PersistBytes: i("cmo_disk_persist_bytes"), PersistMaxBytes: i("cmo_disk_persist_max_bytes"),
+		DiskGuardActive: info["cmo_disk_guard_active"] == "1",
+		DiskGuardTrips:  i("cmo_disk_guard_trips"), DiskPrunedFiles: i("cmo_disk_pruned_files"),
+	}
+	if r := info["cmo_disk_guard_reason"]; r != "" && r != "none" {
+		o.DiskGuardReason = r
+	}
 	if hits, misses := f("keyspace_hits"), f("keyspace_misses"); hits+misses > 0 {
 		o.HitRatio = hits / (hits + misses)
 	}

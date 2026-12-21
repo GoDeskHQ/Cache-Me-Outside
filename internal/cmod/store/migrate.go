@@ -74,6 +74,17 @@ var migrations = []migration{
 		"CREATE TABLE hypervisors (id TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, kind TEXT NOT NULL, name TEXT NOT NULL, base_url TEXT NOT NULL, auth_user TEXT NOT NULL DEFAULT '', secret_sealed TEXT NOT NULL, verify_tls INTEGER NOT NULL DEFAULT 1, match_tag TEXT NOT NULL DEFAULT 'cmo', last_status TEXT NOT NULL DEFAULT '', last_error TEXT NOT NULL DEFAULT '', last_checked BIGINT NOT NULL DEFAULT 0, created_at BIGINT NOT NULL)",
 		"CREATE INDEX hypervisors_user ON hypervisors (user_id, created_at)",
 	}},
+	{11, "persistence disk safety telemetry", []string{
+		"ALTER TABLE instance_observed ADD COLUMN disk_free_bytes BIGINT NOT NULL DEFAULT 0",
+		"ALTER TABLE instance_observed ADD COLUMN disk_total_bytes BIGINT NOT NULL DEFAULT 0",
+		"ALTER TABLE instance_observed ADD COLUMN persist_bytes BIGINT NOT NULL DEFAULT 0",
+		"ALTER TABLE instance_observed ADD COLUMN persist_max_bytes BIGINT NOT NULL DEFAULT 0",
+		"ALTER TABLE instance_observed ADD COLUMN disk_guard_active INTEGER NOT NULL DEFAULT 0",
+		"ALTER TABLE instance_observed ADD COLUMN disk_guard_reason TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE instance_observed ADD COLUMN disk_guard_trips BIGINT NOT NULL DEFAULT 0",
+		"ALTER TABLE instance_observed ADD COLUMN disk_pruned_files BIGINT NOT NULL DEFAULT 0",
+		"ALTER TABLE nodes ADD COLUMN disk TEXT NOT NULL DEFAULT ''",
+	}},
 }
 
 // Migrate applies every pending migration, each in its own transaction.

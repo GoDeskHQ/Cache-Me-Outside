@@ -127,6 +127,49 @@ func (s *Server) writeMetrics(w http.ResponseWriter, r *http.Request) {
 	g("cmo_goroutines", "Goroutines in the cmod process.", "gauge")
 	fmt.Fprintf(&b, "cmo_goroutines %d\n", runtime.NumGoroutine())
 
+	if obs, oerr := s.DB.AllObserved(r.Context(), 300); oerr == nil && len(obs) > 0 {
+		g("cmo_persistence_disk_free_bytes", "Available free bytes on the instance persistence filesystem.", "gauge")
+		for _, o := range obs {
+			fmt.Fprintf(&b, "cmo_persistence_disk_free_bytes{instance=\"%s\"} %d\n", esc(o.InstanceID), o.DiskFreeBytes)
+		}
+		g("cmo_persistence_disk_total_bytes", "Total capacity in bytes of the instance persistence filesystem.", "gauge")
+		for _, o := range obs {
+			fmt.Fprintf(&b, "cmo_persistence_disk_total_bytes{instance=\"%s\"} %d\n", esc(o.InstanceID), o.DiskTotalBytes)
+		}
+		g("cmo_persistence_disk_used_pct", "Used percentage of the instance persistence filesystem.", "gauge")
+		for _, o := range obs {
+			var pct float64
+			if o.DiskTotalBytes > 0 && o.DiskTotalBytes >= o.DiskFreeBytes {
+				pct = float64(o.DiskTotalBytes-o.DiskFreeBytes) * 100 / float64(o.DiskTotalBytes)
+			}
+			fmt.Fprintf(&b, "cmo_persistence_disk_used_pct{instance=\"%s\"} %.2f\n", esc(o.InstanceID), pct)
+		}
+		g("cmo_persistence_dir_bytes", "Total bytes used by persistence files (RDB, AOF, temp).", "gauge")
+		for _, o := range obs {
+			fmt.Fprintf(&b, "cmo_persistence_dir_bytes{instance=\"%s\"} %d\n", esc(o.InstanceID), o.PersistBytes)
+		}
+		g("cmo_persistence_cap_bytes", "Configured persistence directory hard cap in bytes (0 = unlimited).", "gauge")
+		for _, o := range obs {
+			fmt.Fprintf(&b, "cmo_persistence_cap_bytes{instance=\"%s\"} %d\n", esc(o.InstanceID), o.PersistMaxBytes)
+		}
+		g("cmo_persistence_guard_active", "1 when the persistence disk safety guard is currently active.", "gauge")
+		for _, o := range obs {
+			v := 0
+			if o.DiskGuardActive {
+				v = 1
+			}
+			fmt.Fprintf(&b, "cmo_persistence_guard_active{instance=\"%s\"} %d\n", esc(o.InstanceID), v)
+		}
+		g("cmo_persistence_guard_blocked_total", "Total persistence writes blocked by the disk safety guard.", "counter")
+		for _, o := range obs {
+			fmt.Fprintf(&b, "cmo_persistence_guard_blocked_total{instance=\"%s\"} %d\n", esc(o.InstanceID), o.DiskGuardTrips)
+		}
+		g("cmo_persistence_pruned_files_total", "Total stale persistence temp files pruned automatically.", "counter")
+		for _, o := range obs {
+			fmt.Fprintf(&b, "cmo_persistence_pruned_files_total{instance=\"%s\"} %d\n", esc(o.InstanceID), o.DiskPrunedFiles)
+		}
+	}
+
 	m.mu.Lock()
 	keys := make([]reqKey, 0, len(m.reqs))
 	for k := range m.reqs {

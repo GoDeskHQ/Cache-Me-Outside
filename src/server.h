@@ -2106,6 +2106,22 @@ struct valkeyServer {
     size_t cmo_hybrid_max_bytes;  /* Cap on the flash log. Further values stay in DRAM. */
     int cmo_ttl_segments;         /* Group key expiry into time buckets. */
     long long cmo_ttl_segment_ms; /* Bucket width. Expiry is rounded up to this. */
+    /* Persistence disk safety: headroom guard, strict caps, and auto-pruning. */
+    size_t cmo_disk_min_free;       /* Minimum free bytes required before persistence writes (0 = off). */
+    int cmo_disk_max_pct;           /* Maximum filesystem used percent allowed (0 = off, 1..99). */
+    int cmo_disk_guard_action;      /* CMO_DISK_GUARD_SKIP_SAVE or CMO_DISK_GUARD_STOP_WRITES. */
+    size_t cmo_persist_max_bytes;   /* Hard cap on total persistence dir bytes (0 = unlimited). */
+    size_t cmo_rdb_max_bytes;       /* Hard cap on RDB snapshot size in bytes (0 = unlimited). */
+    size_t cmo_aof_max_bytes;       /* Hard cap on AOF total size in bytes (0 = unlimited). */
+    int cmo_disk_auto_prune;        /* Auto-prune orphaned temp persistence files and old AOF history. */
+    long long cmo_disk_test_free_bytes; /* -1 = real statvfs, >=0 = simulated free bytes for tests. */
+    int cmo_disk_guard_active;      /* 1 when persistence disk safety guard is currently active. */
+    char cmo_disk_guard_reason[160];/* Human-readable reason for active disk safety guard. */
+    uint64_t stat_cmo_disk_guard_trips;
+    uint64_t stat_cmo_disk_rdb_blocked;
+    uint64_t stat_cmo_disk_aof_blocked;
+    uint64_t stat_cmo_disk_pruned_files;
+    uint64_t stat_cmo_disk_pruned_bytes;
     int lazy_expire_disabled;     /* If > 0, don't trigger lazy expire */
     int active_defrag_enabled;
     int skip_checksum_validation;                /* Disable checksum validation for RDB and RESTORE payload. */
@@ -3506,9 +3522,10 @@ void startSaving(int rdbflags);
 void stopSaving(int success);
 int allPersistenceDisabled(void);
 
-#define DISK_ERROR_TYPE_AOF 1  /* Don't accept writes: AOF errors. */
-#define DISK_ERROR_TYPE_RDB 2  /* Don't accept writes: RDB errors. */
-#define DISK_ERROR_TYPE_NONE 0 /* No problems, we can accept writes. */
+#define DISK_ERROR_TYPE_AOF 1      /* Don't accept writes: AOF errors. */
+#define DISK_ERROR_TYPE_RDB 2      /* Don't accept writes: RDB errors. */
+#define DISK_ERROR_TYPE_CMO_DISK 3 /* Don't accept writes: CMO disk safety guard. */
+#define DISK_ERROR_TYPE_NONE 0     /* No problems, we can accept writes. */
 int writeCommandsDeniedByDiskError(void);
 sds writeCommandsGetDiskErrorMessage(int);
 

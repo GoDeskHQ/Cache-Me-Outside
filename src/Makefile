@@ -551,6 +551,7 @@ ENGINE_SERVER_OBJ = \
     cmo_warm.o \
     cmo_hybrid.o \
     cmo_ttlseg.o \
+    cmo_disk.o \
     db.o \
     debug.o \
     defrag.o \

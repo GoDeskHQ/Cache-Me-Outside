@@ -33,6 +33,7 @@
 #include "server.h"
 #include "hotkeys.h"
 #include "cluster.h"
+#include "cmo_disk.h"
 #include "connection.h"
 #include "bio.h"
 #include "module.h"
@@ -188,6 +189,9 @@ configEnum rdb_compression_enum[] = {{"no", RDB_COMPRESSION_NO},
 configEnum bgsave_method_enum[] = {{"fork", RDB_BGSAVE_TYPE_FORK},
                                    {"forkless", RDB_BGSAVE_TYPE_FORKLESS},
                                    {NULL, 0}};
+
+configEnum cmo_disk_guard_action_enum[] = {{
+    "skip-save", CMO_DISK_GUARD_SKIP_SAVE}, {"stop-writes", CMO_DISK_GUARD_STOP_WRITES}, {NULL, 0}};
 
 configEnum snapshot_mode_enum[] = {{"fork", SNAPSHOT_MODE_FORK},
                                    {"forkless", SNAPSHOT_MODE_FORKLESS},
@@ -3744,6 +3748,16 @@ standardConfig static_configs[] = {
     /* TTL segments. Off by default so expiry sampling is unchanged. */
     createBoolConfig("cmo-ttl-segments", NULL, MODIFIABLE_CONFIG, server.cmo_ttl_segments, 0, NULL, NULL),
     createLongLongConfig("cmo-ttl-segment-ms", NULL, IMMUTABLE_CONFIG, 1, 86400000LL, server.cmo_ttl_segment_ms, 1000, INTEGER_CONFIG, NULL, NULL),
+
+    /* Persistence disk safety: headroom guard, strict size caps, and pruning. */
+    createSizeTConfig("cmo-disk-min-free", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.cmo_disk_min_free, 0, MEMORY_CONFIG, NULL, NULL),
+    createIntConfig("cmo-disk-max-pct", NULL, MODIFIABLE_CONFIG, 0, 99, server.cmo_disk_max_pct, 0, INTEGER_CONFIG, NULL, NULL),
+    createEnumConfig("cmo-disk-guard-action", NULL, MODIFIABLE_CONFIG, cmo_disk_guard_action_enum, server.cmo_disk_guard_action, CMO_DISK_GUARD_SKIP_SAVE, NULL, NULL),
+    createSizeTConfig("cmo-persist-max-bytes", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.cmo_persist_max_bytes, 0, MEMORY_CONFIG, NULL, NULL),
+    createSizeTConfig("cmo-rdb-max-bytes", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.cmo_rdb_max_bytes, 0, MEMORY_CONFIG, NULL, NULL),
+    createSizeTConfig("cmo-aof-max-bytes", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.cmo_aof_max_bytes, 0, MEMORY_CONFIG, NULL, NULL),
+    createBoolConfig("cmo-disk-auto-prune", NULL, MODIFIABLE_CONFIG, server.cmo_disk_auto_prune, 1, NULL, NULL),
+    createLongLongConfig("cmo-disk-test-free-bytes", NULL, MODIFIABLE_CONFIG, -1, LLONG_MAX, server.cmo_disk_test_free_bytes, -1, INTEGER_CONFIG, NULL, NULL),
 
     /* NULL Terminator, this is dropped when we convert to the runtime array. */
     {NULL},

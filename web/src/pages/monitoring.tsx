@@ -5,9 +5,10 @@ import { Link } from "../router";
 import { HypervisorIntegrations } from "./hypervisors";
 
 type Sample = { t: number; ops_per_sec: number; used_memory_bytes: number; hit_ratio: number; connected_clients: number; latency_ms: number };
-type Row = { id: string; name: string; status: string; health: string; source: string; encryption: string; tls: boolean; max_memory_bytes: number; used_memory_bytes: number; keys: number; ops_per_sec: number; hit_ratio: number; connected_clients: number; latency_ms: number; reachable: boolean; info?: Record<string, string>; slowlog: { id: number; at: number; duration_us: number; command: string[] }[]; series: Sample[] };
+type Row = { id: string; name: string; status: string; health: string; source: string; encryption: string; tls: boolean; max_memory_bytes: number; used_memory_bytes: number; keys: number; ops_per_sec: number; hit_ratio: number; connected_clients: number; latency_ms: number; reachable: boolean; disk_free_bytes?: number; disk_total_bytes?: number; persist_bytes?: number; persist_max_bytes?: number; disk_guard_active?: boolean; disk_guard_reason?: string; info?: Record<string, string>; slowlog: { id: number; at: number; duration_us: number; command: string[] }[]; series: Sample[] };
 type Overview = { generated_at: number; totals: { instances: number; running: number; used_memory_bytes: number; max_memory_bytes: number; keys: number; connected_clients: number; ops_per_sec: number }; instances: Row[]; memory_service: { health: string; banks: number; encrypted: boolean }; alerts: { level: string; instance: string; message: string }[]; hosts?: Host[] };
-type Host = { name: string; healthy: boolean; settling: boolean; last_stun_ms?: number; platform?: { hypervisor: string; container: string; privileged?: boolean; cpus: number; clock_source?: string; balloon?: string; memory: { effective_bytes: number; source: string; lxcfs: boolean }; guest_agent: { name?: string; installed: boolean }; advice: string[] } };
+type HostDisk = { path: string; total_bytes: number; free_bytes: number; used_pct: number };
+type Host = { name: string; healthy: boolean; settling: boolean; last_stun_ms?: number; disk?: HostDisk; platform?: { hypervisor: string; container: string; privileged?: boolean; cpus: number; clock_source?: string; balloon?: string; memory: { effective_bytes: number; source: string; lxcfs: boolean }; guest_agent: { name?: string; installed: boolean }; advice: string[] } };
 const HV: Record<string, string> = { kvm: "KVM/QEMU", proxmox: "Proxmox VE", vmware: "VMware vSphere/ESXi", hyperv: "Microsoft Hyper-V", xen: "Xen/XCP-ng", "nutanix-ahv": "Nutanix AHV", aws: "AWS (Nitro)", azure: "Microsoft Azure", gcp: "Google Cloud", virtualbox: "VirtualBox", none: "Bare metal", unknown: "Unknown hypervisor" };
 
 /** Hosts behind the user's instances: hypervisor, container, memory and tuning advice from cmo-agent. */
@@ -21,6 +22,7 @@ export function Hosts({ hosts }: { hosts: Host[] }) {
             <span className="row row--between"><span><strong>{h.name}</strong> · {p ? HV[p.hypervisor] ?? p.hypervisor : "not reported"}{p && p.container !== "none" ? " · " + p.container.toUpperCase() + (p.privileged === undefined ? "" : p.privileged ? " (privileged)" : " (unprivileged)") : ""}</span>
               <span className={"pill pill--" + (h.settling ? "pending" : h.healthy ? "running" : "stopped")}>{h.settling ? "migrating" : h.healthy ? "healthy" : "unhealthy"}</span></span>
             {p && <span className="fine">{mb(p.memory.effective_bytes)} usable ({p.memory.source}{p.memory.lxcfs ? ", lxcfs" : ""}) · {p.cpus} vCPU{p.clock_source ? " · clock " + p.clock_source : ""}{p.balloon ? " · balloon " + p.balloon : ""}{p.guest_agent.name ? " · " + p.guest_agent.name + (p.guest_agent.installed ? " installed" : " missing") : ""}{h.last_stun_ms ? " · last stun " + (h.last_stun_ms / 1000).toFixed(1) + " s" : ""}</span>}
+            {h.disk && h.disk.total_bytes > 0 && <span className="fine">Disk headroom: {mb(h.disk.free_bytes)} free / {mb(h.disk.total_bytes)} ({h.disk.used_pct.toFixed(1)}% used) on {h.disk.path}</span>}
             {p && p.advice.length > 0 && <ul className="fine">{p.advice.map((a, k) => <li key={k}>{a}</li>)}</ul>}
           </li>); })}
         {hosts.length === 0 && <li className="empty">No host has reported yet. Hosts appear once cmo-agent on a node reports an instance of yours.</li>}
@@ -112,7 +114,7 @@ export function Monitoring() {
             <button key={i.id} className={"health" + (i.id === current ? " on" : "")} onClick={() => setSel(i.id)}>
               <span className="row row--between"><strong>{i.name}</strong><span className={"pill pill--" + tone(i.health)}>{i.health}</span></span>
               <span className="fine">{mb(i.used_memory_bytes)} / {mb(i.max_memory_bytes)} · {i.keys} keys · {i.reachable ? i.latency_ms.toFixed(2) + " ms" : "no reply"}</span>
-              <span className="fine">TLS {i.tls ? "on" : "off"} · encryption {i.encryption}</span>
+              <span className="fine">TLS {i.tls ? "on" : "off"} · encryption {i.encryption}{i.disk_guard_active ? " · disk guard ACTIVE" : i.disk_total_bytes ? " · disk " + mb(i.disk_free_bytes ?? 0) + " free" : ""}</span>
             </button>))}
           {data && <div className="health"><span className="row row--between"><strong>Agent memory</strong><span className={"pill pill--" + tone(data.memory_service.health)}>{data.memory_service.health}</span></span><span className="fine">{data.memory_service.banks} banks · encryption {data.memory_service.encrypted ? "on" : "off"}</span><Link to="/app/memory" className="fine">Open memory</Link></div>}
           {data?.instances.length === 0 && <p className="empty">No instances yet. <Link to="/app">Create one</Link>.</p>}
@@ -127,6 +129,22 @@ export function Monitoring() {
           <Chart title="Latency" data={s.map((x) => ({ t: x.t, v: x.latency_ms }))} fmt={(v) => v.toFixed(2) + " ms"} />
         </div>
         <div className="cols">
+          <section className="surface form">
+            <h2>Persistence disk safety · {row.name}</h2>
+            <p className="row row--between">
+              <span>Guard status</span>
+              <span className={"pill pill--" + (row.disk_guard_active ? "stopped" : "running")}>{row.disk_guard_active ? "guarded" : "safe"}</span>
+            </p>
+            <p className="fine">
+              {row.disk_total_bytes
+                ? "Disk headroom: " + mb(row.disk_free_bytes ?? 0) + " free of " + mb(row.disk_total_bytes)
+                : "Disk headroom: waiting for node agent telemetry."}
+              {row.persist_bytes !== undefined && row.persist_bytes > 0
+                ? " · Persistence files: " + mb(row.persist_bytes) + (row.persist_max_bytes ? " / " + mb(row.persist_max_bytes) + " cap" : "")
+                : ""}
+            </p>
+            {row.disk_guard_active && row.disk_guard_reason && <Notice kind="error">{row.disk_guard_reason}</Notice>}
+          </section>
           <section className="surface form">
             <h2>Slowlog · {row.name}</h2>
             <div className="grid2 creds">
