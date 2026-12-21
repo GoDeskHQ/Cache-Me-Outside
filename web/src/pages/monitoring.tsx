@@ -134,7 +134,7 @@ export function Monitoring() {
               <label className="field"><span className="field__label">Password</span><input type="password" value={creds.password} onChange={(e) => setCreds({ ...creds, password: e.target.value })} autoComplete="off" /></label>
             </div>
             <button className="btn btn--sm" onClick={() => setN((x) => x + 1)}>Read slowlog and INFO</button>
-            {row.info && <p className="fine">Version {row.info.valkey_version || row.info.redis_version} · up {Math.round(Number(row.info.uptime_in_seconds || 0) / 60)} min · evicted {row.info.evicted_keys} · expired {row.info.expired_keys}</p>}
+            {row.info && <p className="fine">Version {row.info.engine_version || row.info.cmo_version || "—"} · up {Math.round(Number(row.info.uptime_in_seconds || 0) / 60)} min · evicted {row.info.evicted_keys} · expired {row.info.expired_keys}</p>}
             <ul className="list">
               {row.slowlog.slice(0, 10).map((e) => <li key={e.id}><span><code>{e.command.join(" ").slice(0, 80)}</code></span><span className="muted">{(e.duration_us / 1000).toFixed(2)} ms · {new Date(e.at * 1000).toLocaleTimeString()}</span></li>)}
               {row.slowlog.length === 0 && <li className="empty">{row.info ? "No slow commands logged." : "Enter credentials to read the slowlog."}</li>}

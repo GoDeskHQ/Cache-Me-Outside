@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { renderToString } from "react-dom/server";
+import { act } from "react";
+import { createRoot } from "react-dom/client";
 import { App } from "./App";
 import { Router, matchRoute } from "./router";
 import { SessionProvider } from "./session";
@@ -9,13 +10,31 @@ import { discounted, money } from "./api";
 import { KINDS, recallPath } from "./pages/memory";
 import { auditQuery, heatAlpha, mergeAudit, uptime } from "./pages/admin";
 
-const render = (path: string, me: any = null) =>
-  renderToString(<Router initial={path}><SessionProvider initial={me}><App /></SessionProvider></Router>);
+(globalThis as unknown as { IS_REACT_ACT_ENVIRONMENT: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
+
+async function render(path: string, me: any = null): Promise<string> {
+  const el = document.createElement("div");
+  document.body.appendChild(el);
+  const root = createRoot(el);
+  await act(async () => {
+    root.render(<Router initial={path}><SessionProvider initial={me}><App /></SessionProvider></Router>);
+    await new Promise((r) => setTimeout(r, 0));
+  });
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 10));
+  });
+  const html = el.innerHTML;
+  await act(async () => { root.unmount(); });
+  el.remove();
+  return html;
+}
 
 describe("routing", () => {
   it("matches known routes and falls back to 404", () => {
     expect(matchRoute("/").name).toBe("/");
     expect(matchRoute("/pricing/").name).toBe("/pricing");
+    expect(matchRoute("/about").name).toBe("/about");
+    expect(matchRoute("/trust").name).toBe("/trust");
     expect(matchRoute("/admin").name).toBe("/admin/ops");
     expect(matchRoute("/admin/audit").name).toBe("/admin/audit");
     expect(matchRoute("/app/activity").name).toBe("/app/activity");
@@ -25,36 +44,43 @@ describe("routing", () => {
     expect(matchRoute("/wp-admin").name).toBe("404");
   });
   it.each([
-    ["/", "The cache that stays"], ["/pricing", "Pay for memory"], ["/contact", "Tell us what you are caching"],
+    ["/", "The cache that stays"], ["/pricing", "Pay for memory"], ["/about", "About Cache Me Outside"],
+    ["/trust", "Trust &amp; Compliance"], ["/contact", "Tell us what you are caching"],
     ["/security", "Reporting a vulnerability"], ["/login", "Sign in"], ["/verify", "Verify your email"], ["/nope", "Page not found"],
-  ])("renders %s", (path, text) => {
-    const html = render(path);
+  ])("renders %s", async (path, text) => {
+    const html = await render(path);
     expect(html).toContain(text);
     expect(html).toContain("Cache Me Outside");
   });
-  it("register shows the explicit SMS opt-in, unchecked", () => {
-    const html = render("/register");
+  it("public pages contain no external cache brand names", async () => {
+    for (const p of ["/", "/pricing", "/about", "/trust", "/security", "/contact"]) {
+      const html = await render(p);
+      expect(html).not.toMatch(/\b(redis|valkey)\b/i);
+    }
+  });
+  it("register shows the explicit SMS opt-in, unchecked", async () => {
+    const html = await render("/register");
     expect(html).toContain("Reply STOP to opt out");
-    expect(html).toMatch(/<input type="checkbox"\/>/);
+    expect(html).toMatch(/<input type="checkbox">/);
   });
-  it("404 uses the animated brand motif", () => {
-    expect(render("/missing")).toContain("/brand/cmo-404-animated-light.svg");
+  it("404 uses the animated brand motif", async () => {
+    expect(await render("/missing")).toContain("/brand/cmo-404-animated-light.svg");
   });
-  it("admin area is refused to non-admins (admin@godesk.io included)", () => {
+  it("admin area is refused to non-admins (admin@godesk.io included)", async () => {
     const me = { user: { id: "1", email: "admin@godesk.io", role: "user", email_verified: true, two_factor_enabled: false, sms_consent: false }, is_admin: false };
-    const html = render("/admin/coupons", me);
+    const html = await render("/admin/coupons", me);
     expect(html).toContain("Admins only");
     expect(html).not.toContain("Coupon codes");
   });
-  it("admins get the admin navigation", () => {
+  it("admins get the admin navigation", async () => {
     const me = { user: { id: "1", email: "admin@cachemeoutside.co", role: "admin", email_verified: true, two_factor_enabled: false, sms_consent: false }, is_admin: true };
-    const html = render("/admin/ops", me);
+    const html = await render("/admin/ops", me);
     expect(html).toContain("Heatmap");
     expect(html).toContain("Leads");
   });
-  it("user console never links to admin ops for regular users", () => {
+  it("user console never links to admin ops for regular users", async () => {
     const me = { user: { id: "2", email: "u@cache.example", role: "user", email_verified: true, two_factor_enabled: false, sms_consent: false }, is_admin: false };
-    const html = render("/app", me);
+    const html = await render("/app", me);
     expect(html).toContain("Instances");
     expect(html).not.toContain("Admin dashboard");
   });
@@ -96,8 +122,8 @@ describe("helpers", () => {
 
 describe("audit log and metrics helpers", () => {
   const admin = { user: { id: "1", email: "admin@cachemeoutside.co", role: "admin", email_verified: true, two_factor_enabled: false, sms_consent: false }, is_admin: true };
-  it("renders the audit page with filters for admins", () => {
-    const html = render("/admin/audit", admin);
+  it("renders the audit page with filters for admins", async () => {
+    const html = await render("/admin/audit", admin);
     expect(html).toContain("Audit log");
     expect(html).toContain("Filter by actor email");
     expect(html).toContain("Secrets are never recorded");
@@ -119,8 +145,8 @@ describe("audit log and metrics helpers", () => {
 
 describe("agent memory", () => {
   const me = { user: { id: "2", email: "dev@example.com", role: "user", email_verified: true, two_factor_enabled: false, sms_consent: false }, is_admin: false };
-  it("renders the memory console", () => {
-    const html = render("/app/memory", me);
+  it("renders the memory console", async () => {
+    const html = await render("/app/memory", me);
     expect(html).toContain("Agent memory");
     expect(html).toContain("Create bank");
   });
@@ -147,8 +173,8 @@ describe("Chrome v-mode pattern attributes", () => {
     }
     expect(n).toBeGreaterThan(5);
   });
-  it("404 does not repeat the illustration text", () => {
-    const html = render("/missing");
+  it("404 does not repeat the illustration text", async () => {
+    const html = await render("/missing");
     expect(html.match(/Cache miss\./g)).toBeNull();
   });
 });
