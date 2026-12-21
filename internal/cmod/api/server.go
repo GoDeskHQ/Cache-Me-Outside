@@ -38,6 +38,7 @@ type Server struct {
 	Stripe  billing.Stripe // nil when Stripe is not configured
 	NMI     billing.NMI    // nil unless the backup gateway is on
 	Enc     encryption.Provider
+	MemKey  encryption.MemoryKeyProvider
 	Prov    provision.Provisioner
 	Log     *slog.Logger
 	WebDir  string // built web app (web/dist); empty serves the API only
@@ -139,6 +140,14 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("GET /api/memory/banks", s.authed(s.listBanks))
 	m.HandleFunc("POST /api/memory/banks", s.authed(s.audited("memory.bank_create", s.createBank)))
 	m.HandleFunc("GET /api/memory/mcp-tools", s.authed(s.mcpTools))
+	m.HandleFunc("POST /api/memory/rotate-key", s.authed(s.audited("memory.rotate_key", s.rotateMemoryKeys)))
+	m.HandleFunc("POST /api/mcp", s.authed(s.mcpRPC))
+	m.HandleFunc("GET /api/snapshots", s.authed(s.listProjectSnapshots))
+	m.HandleFunc("PUT /api/snapshots/{project}", s.authed(s.audited("snapshot.put", s.putProjectSnapshot)))
+	m.HandleFunc("GET /api/snapshots/{project}", s.authed(s.getProjectSnapshot))
+	m.HandleFunc("DELETE /api/snapshots/{project}", s.authed(s.audited("snapshot.delete", s.deleteProjectSnapshot)))
+	m.HandleFunc("POST /api/snapshots/{project}/invalidate", s.authed(s.audited("snapshot.invalidate", s.invalidateProjectSnapshot)))
+	m.HandleFunc("POST /api/webhooks/snapshots/invalidate", s.snapshotWebhookInvalidate)
 	m.HandleFunc("PATCH /api/memory/banks/{bank}", s.authed(s.audited("memory.bank_update", s.patchBank)))
 	m.HandleFunc("DELETE /api/memory/banks/{bank}", s.authed(s.audited("memory.bank_delete", s.deleteBank)))
 	m.HandleFunc("POST /api/memory/banks/{bank}/memories", s.authed(s.remember))

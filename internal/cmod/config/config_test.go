@@ -68,3 +68,28 @@ func TestValidation(t *testing.T) {
 		t.Fatalf("parsed %+v", c)
 	}
 }
+
+func TestSidekarConfig(t *testing.T) {
+	c, err := Load(envOf(map[string]string{
+		"CMO_ENCRYPTOGLYPH_URL":               "https://kms.example.com/",
+		"CMO_ENCRYPTOGLYPH_KEY_ID":            "sidekar-main",
+		"CMO_SNAPSHOT_WEBHOOK_SECRET":         "default-sec",
+		"CMO_SNAPSHOT_WEBHOOK_SECRETS":        "gitgoat=gg-sec, deploy=dep-sec",
+		"CMO_SNAPSHOT_WEBHOOK_REPLAY_SECONDS": "120",
+	}))
+	if err != nil {
+		t.Fatalf("load: %v", err)
+	}
+	if c.EncryptoglyphKeyID != "sidekar-main" || c.SnapshotWebhookSecret != "default-sec" {
+		t.Fatalf("unexpected sidekar config: %+v", c)
+	}
+	if c.SnapshotWebhookSecrets["gitgoat"] != "gg-sec" || c.SnapshotWebhookSecrets["deploy"] != "dep-sec" {
+		t.Fatalf("unexpected webhook secrets: %+v", c.SnapshotWebhookSecrets)
+	}
+	if c.SnapshotWebhookReplaySeconds != 120 {
+		t.Fatalf("replay seconds = %d", c.SnapshotWebhookReplaySeconds)
+	}
+	if _, err := Load(envOf(map[string]string{"CMO_SNAPSHOT_WEBHOOK_SECRETS": "badentry"})); err == nil {
+		t.Fatal("expected error for malformed webhook secrets")
+	}
+}
