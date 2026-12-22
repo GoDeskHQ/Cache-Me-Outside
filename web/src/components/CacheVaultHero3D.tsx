@@ -11,6 +11,16 @@ function prefersReducedMotion(): boolean {
   return window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 }
 
+/** Phones, touch-first and low-core devices keep the static poster and never download the Three.js bundle. */
+export function liteDevice(): boolean {
+  if (typeof window === "undefined") return true;
+  const mm = (q: string) => typeof window.matchMedia === "function" && window.matchMedia(q).matches;
+  const narrow = window.innerWidth < 768 || mm("(max-width: 767px)");
+  const coarse = mm("(pointer: coarse)");
+  const lowCore = typeof navigator !== "undefined" && (navigator.hardwareConcurrency || 8) <= 4;
+  return narrow || coarse || lowCore;
+}
+
 function hasWebGL(): boolean {
   if (typeof document === "undefined" || typeof navigator === "undefined" || /jsdom/i.test(navigator.userAgent)) return false;
   if (typeof window === "undefined" || typeof window.WebGLRenderingContext === "undefined") return false;
@@ -92,26 +102,45 @@ export function CacheVaultHero3D({ variant = "hero" }: CacheVaultHero3DProps) {
   const [stage, setStage] = useState<1 | 2 | 3 | 4>(1);
 
   useEffect(() => {
-    if (prefersReducedMotion() || !hasWebGL()) return;
+    if (prefersReducedMotion() || liteDevice() || !hasWebGL()) return;
     const node = containerRef.current;
     if (!node) return;
 
+    // Desktop only: wait until the browser is idle so the 3D bundle never competes
+    // with first paint and hydration.
+    let idleId = 0;
+    let timer = 0;
+    const schedule = () => {
+      const w = window as Window & { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => number };
+      if (typeof w.requestIdleCallback === "function") idleId = w.requestIdleCallback(() => setShouldLoad(true), { timeout: 2500 });
+      else timer = window.setTimeout(() => setShouldLoad(true), 1200);
+    };
+
     if (typeof IntersectionObserver === "undefined") {
-      setShouldLoad(true);
-      return;
+      schedule();
+      return () => {
+        if (idleId && typeof (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback === "function")
+          (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback!(idleId);
+        if (timer) window.clearTimeout(timer);
+      };
     }
 
     const observer = new IntersectionObserver(
       (entries) => {
         if (entries.some((e) => e.isIntersecting)) {
-          setShouldLoad(true);
+          schedule();
           observer.disconnect();
         }
       },
       { rootMargin: "120px" }
     );
     observer.observe(node);
-    return () => observer.disconnect();
+    return () => {
+      observer.disconnect();
+      if (idleId && typeof (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback === "function")
+        (window as Window & { cancelIdleCallback?: (id: number) => void }).cancelIdleCallback!(idleId);
+      if (timer) window.clearTimeout(timer);
+    };
   }, []);
 
   const poster = <CacheVaultStaticPoster variant={variant} />;

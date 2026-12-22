@@ -10,7 +10,7 @@ import (
 
 const defaultPublicURL = "https://cachemeoutside.co"
 
-var publicSitemapRoutes = []string{"/", "/pricing", "/about", "/trust", "/security", "/privacy", "/terms", "/contact"}
+var publicSitemapRoutes = []string{"/", "/pricing", "/about", "/trust", "/security", "/privacy", "/terms", "/cookies", "/contact"}
 
 var aiTrainingCrawlers = []string{
 	"GPTBot",
@@ -109,6 +109,8 @@ func (s *Server) policyDoc(p string) (string, bool) {
 		d = s.privacyDoc()
 	case "/terms":
 		d = s.termsDoc()
+	case "/cookies":
+		d = cookiesDoc()
 	case "/security":
 		d = legalDoc{Title: "Security", Updated: legalUpdated, Sections: []section{
 			{"Accounts", "Passwords are hashed with Argon2id. Browser sessions use HTTP-only cookies with CSRF protection, and API tokens for the CLI and desktop app are stored only as hashes. Email two-factor sign-in is available in Account settings."},
@@ -201,6 +203,11 @@ func metaForRoute(clean string, is404 bool) routeMeta {
 		return routeMeta{
 			Title:       "Privacy Policy · Cache Me Outside",
 			Description: "What data Cache Me Outside collects, how zero-cookie analytics respect DNT and GPC, and how to manage or delete your account.",
+		}
+	case "/cookies":
+		return routeMeta{
+			Title:       "Cookie Policy · Cache Me Outside",
+			Description: "How Cache Me Outside uses strictly necessary cookies and why its analytics set no cookies at all.",
 		}
 	case "/terms":
 		return routeMeta{
@@ -316,4 +323,15 @@ func buildJSONLD(origin, canonical string, m routeMeta) string {
 		return ""
 	}
 	return strings.ReplaceAll(string(raw), "</", "<\\/")
+}
+
+// cookiesDoc mirrors the /cookies page in the web app.
+func cookiesDoc() legalDoc {
+	return legalDoc{Title: "Cookie Policy", Updated: legalUpdated, Sections: []section{
+		{"No tracking cookies", "Our analytics record page views and click positions per page without cookies, IP addresses or user identifiers, and we honour Do Not Track and Global Privacy Control signals by recording nothing. We load no third-party advertising or tracking cookies."},
+		{"Strictly necessary cookies", "When you sign in, the console sets an HTTP-only, SameSite session cookie and uses a CSRF token to protect your account. These cookies are required for sign-in and security, are not used for advertising, and end when you sign out or the session expires."},
+		{"Preferences stored in your browser", "Your light, dark or automatic theme choice is saved in your browser's local storage on your device. It is not a cookie and is never sent to our servers."},
+		{"Payments", "Card details are entered on our payment processor's hosted checkout or fields. Any cookies set there are controlled by that processor and are used only to process the payment securely."},
+		{"Managing cookies", "You can clear or block cookies in your browser settings. Blocking the session cookie will sign you out of the console. See the Privacy Policy at /privacy for more about the data we handle."},
+	}}
 }

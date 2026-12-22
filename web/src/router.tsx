@@ -31,7 +31,7 @@ export function Link({ to, children, className }: { to: string; children: ReactN
 }
 
 /** Routes the server also knows (others get a real 404 status). */
-export const PUBLIC_ROUTES = ["/", "/pricing", "/about", "/trust", "/contact", "/privacy", "/terms", "/security"];
+export const PUBLIC_ROUTES = ["/", "/pricing", "/about", "/trust", "/contact", "/privacy", "/terms", "/cookies", "/security"];
 export const AUTH_ROUTES = ["/login", "/register", "/verify", "/forgot"];
 
 export function matchRoute(path: string): { name: string; param?: string } {

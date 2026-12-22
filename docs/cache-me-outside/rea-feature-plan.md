@@ -2,7 +2,7 @@
 
 Source: internal scan notes (20 targets). Base engine: **Valkey** (confirmed).
 Every feature found is planned. Closed or license-incompatible sources (Dragonfly BSL, Aerospike AGPL, Redict LGPL, Redis 8 modules, all managed services) are rebuilt independently from public docs; no code is copied.
-The order below is build order, not inclusion. Nothing here is implemented yet.
+The order below is build order, not inclusion. Status update (2026-12-22): the implementation waves merged as pull requests #21 through #31 are built and live in v1.0.3 and later, covering persistence disk safety, site SEO and debranding, snapshots and MCP, the shared build-cache index, the GitGoat cutover and monitoring work, the 3D hero, and the release modules image. Items in the tables below that are not yet built remain planned.
 
 ## Build order (top 10 first)
 1. Console: create a DB in one click, connection string, eviction policy picker, fixed-size plans (P1)

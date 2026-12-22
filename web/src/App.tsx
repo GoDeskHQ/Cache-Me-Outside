@@ -12,6 +12,7 @@ const PublicInfo = {
   Contact: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Contact }))),
   Legal: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Legal }))),
   Security: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Security }))),
+  Cookies: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Cookies }))),
 };
 
 const AuthPages = {
@@ -63,7 +64,7 @@ function Footer() {
   return (
     <footer className="foot">
       <div className="brand brand--quiet"><Mark size={24} /><span>Cache Me Outside</span></div>
-      <nav aria-label="Legal"><Link to="/about">About</Link><Link to="/trust">Trust</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/security">Security</Link><Link to="/contact">Contact</Link></nav>
+      <nav aria-label="Legal"><Link to="/about">About</Link><Link to="/trust">Trust</Link><Link to="/privacy">Privacy</Link><Link to="/terms">Terms</Link><Link to="/cookies">Cookies</Link><Link to="/security">Security</Link><Link to="/contact">Contact</Link></nav>
       <p className="fine">© {new Date().getFullYear()} Cache Me Outside</p>
     </footer>
   );
@@ -136,6 +137,7 @@ export function App() {
     "/trust": <PublicInfo.Trust />,
     "/contact": <PublicInfo.Contact />,
     "/privacy": <PublicInfo.Legal kind="privacy" />,
+    "/cookies": <PublicInfo.Cookies />,
     "/terms": <PublicInfo.Legal kind="terms" />,
     "/security": <PublicInfo.Security />,
     "/login": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><AuthPages.Login /></Suspense>,
@@ -155,6 +157,7 @@ function titleFor(name: string) {
     "/contact": "Contact",
     "/privacy": "Privacy",
     "/terms": "Terms",
+    "/cookies": "Cookies",
     "/security": "Security",
     "/login": "Sign in",
     "/register": "Create account",
@@ -178,6 +181,7 @@ function descriptionFor(name: string) {
     "/security": "How Cache Me Outside protects accounts, payments, and instance data, plus vulnerability disclosure details.",
     "/privacy": "What data Cache Me Outside collects, how zero-cookie analytics respect DNT and GPC, and how to manage or delete your account.",
     "/terms": "Terms of service, acceptable use, billing, and SMS notification terms for Cache Me Outside.",
+    "/cookies": "How Cache Me Outside uses strictly necessary cookies and why its analytics set no cookies at all.",
     "/contact": "Contact the GoDesk team about Cache Me Outside plans, self-hosted deployments, or custom memory allocations.",
   };
   return d[name] ?? "";

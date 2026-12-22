@@ -88,6 +88,25 @@ export function Legal({ kind }: { kind: "privacy" | "terms" }) {
   );
 }
 
+export function Cookies() {
+  return (
+    <article className="page narrow prose">
+      <h1>Cookie Policy</h1>
+      <p className="lede">Cache Me Outside keeps cookies to the minimum needed to run the service.</p>
+      <h2>No tracking cookies</h2>
+      <p>Our analytics record page views and click positions per page without cookies, IP addresses or user identifiers, and we honour Do Not Track and Global Privacy Control signals by recording nothing. We load no third-party advertising or tracking cookies.</p>
+      <h2>Strictly necessary cookies</h2>
+      <p>When you sign in, the console sets an HTTP-only, SameSite session cookie and uses a CSRF token to protect your account. These cookies are required for sign-in and security, are not used for advertising, and end when you sign out or the session expires.</p>
+      <h2>Preferences stored in your browser</h2>
+      <p>Your light, dark or automatic theme choice is saved in your browser's local storage on your device. It is not a cookie and is never sent to our servers.</p>
+      <h2>Payments</h2>
+      <p>Card details are entered on our payment processor's hosted checkout or fields. Any cookies set there are controlled by that processor and are used only to process the payment securely.</p>
+      <h2>Managing cookies</h2>
+      <p>You can clear or block cookies in your browser settings. Blocking the session cookie will sign you out of the console. See our <Link to="/privacy">Privacy Policy</Link> for more about the data we handle.</p>
+    </article>
+  );
+}
+
 export function Security() {
   return (
     <article className="page narrow prose">
