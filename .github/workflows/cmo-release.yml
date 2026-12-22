@@ -96,7 +96,8 @@ jobs:
     name: Images, binaries and GitGoat Release
     needs: verify
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # Builds cmo-server plus the modules image (valkey-search compiles gRPC from source).
+    timeout-minutes: 150
     env:
       VERSION: ${{ needs.verify.outputs.version }}
       SHA: ${{ github.sha }}

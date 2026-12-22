@@ -190,6 +190,18 @@ jobs:
       - name: Build and run with a read-only root and mounted secrets
         run: deploy/ci/image-smoke.sh
 
+  modules-image:
+    name: Modules image build and smoke
+    runs-on: ubuntu-latest
+    # valkey-search compiles gRPC/Protobuf/Abseil from source; shared runners are slow.
+    timeout-minutes: 90
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: Build modules image and verify JSON, Bloom, Search/Vector, Time-Series
+        run: deploy/ci/test-modules-image.sh
+
   vm-images:
     name: VM images boot smoke (${{ matrix.format }})
     runs-on: ubuntu-latest

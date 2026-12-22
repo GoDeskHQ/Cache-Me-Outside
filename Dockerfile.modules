@@ -23,9 +23,14 @@ RUN git clone --depth 1 -b "${BLOOM_TAG}" https://github.com/valkey-io/valkey-bl
 
 FROM debian:bookworm-slim AS search
 ARG SEARCH_TAG
-RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates ninja-build python3 && rm -rf /var/lib/apt/lists/*
+RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates ninja-build python3 libssl-dev pkg-config && rm -rf /var/lib/apt/lists/*
+# valkey-search builds gRPC, Protobuf and Abseil from source, and its build.sh
+# always configures with -DBUILD_UNIT_TESTS=ON. The unit tests are not needed to
+# produce libsearch.so and cost CI time, so turn them off.
 RUN git clone --depth 1 -b "${SEARCH_TAG}" https://github.com/valkey-io/valkey-search /m \
     && cd /m \
+    && sed -i 's/-DBUILD_UNIT_TESTS=ON/-DBUILD_UNIT_TESTS=OFF/g' build.sh \
+    && ! grep -q -- '-DBUILD_UNIT_TESTS=ON' build.sh \
     && if ./build.sh --help 2>&1 | grep -q -- '--release'; then ./build.sh --release; else ./build.sh; fi \
     && find /m -name 'libsearch.so' -exec cp {} /libsearch.so \;
 
@@ -35,10 +40,13 @@ COPY --from=bloom /libbloom.so /usr/local/lib/cmo-modules/libbloom.so
 COPY --from=search /libsearch.so /usr/local/lib/cmo-modules/libsearch.so
 
 # timeseries.so is compiled by the base Dockerfile into /usr/local/lib/cmo/timeseries.so.
-# Expose it under /usr/local/lib/cmo-modules as well and enforce readable permissions for uid 999.
+# Expose it under /usr/local/lib/cmo-modules as well.
+# Valkey refuses to load a module that is not executable, so keep these readable
+# and executable for uid 999 (755), not 644.
 RUN chmod 755 /usr/local/lib/cmo-modules \
-    && chmod 644 /usr/local/lib/cmo-modules/libjson.so /usr/local/lib/cmo-modules/libbloom.so /usr/local/lib/cmo-modules/libsearch.so \
+    && chmod 755 /usr/local/lib/cmo-modules/libjson.so /usr/local/lib/cmo-modules/libbloom.so /usr/local/lib/cmo-modules/libsearch.so \
     && test -r /usr/local/lib/cmo/timeseries.so \
+    && chmod 755 /usr/local/lib/cmo/timeseries.so \
     && ln -sf /usr/local/lib/cmo/timeseries.so /usr/local/lib/cmo-modules/libtimeseries.so
 
 LABEL org.opencontainers.image.title="Cache-Me-Outside Modules" \
