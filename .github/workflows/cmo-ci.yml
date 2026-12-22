@@ -203,26 +203,37 @@ jobs:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
-      - name: Use the prebuilt search module when the registry allows it
+      - name: Load the prebuilt search module
         env:
-          # CMO_RELEASE_TOKEN is not allowed in this workflow by deploy/ci/check-workflows.py,
-          # so use the job token (needs packages: read above).
-          REGISTRY_TOKEN: ${{ github.token }}
-          ACTOR: ${{ github.actor }}
+          # The job token cannot pull the private container package, and
+          # CMO_RELEASE_TOKEN is not allowed in this workflow. The same
+          # libsearch.so is stored as a draft release asset, which contents: read can fetch.
+          JOB_TOKEN: ${{ github.token }}
           SERVER_URL: ${{ github.server_url }}
+          REPOSITORY: ${{ github.repository }}
         run: |
-          reg="${SERVER_URL#https://}"; reg="${reg%%/*}"
-          image="$reg/godeskadmin/cache-me-outside/cmo-module-search:1.3.0-bookworm"
-          # Only switch to the prebuilt module if both login and pull succeed, so runs
-          # without registry access (for example fork pull requests) still build from source.
-          if [ -n "$REGISTRY_TOKEN" ] \
-             && printf '%s' "$REGISTRY_TOKEN" | docker login "$reg" -u "$ACTOR" --password-stdin >/dev/null 2>&1 \
-             && docker pull "$image" >/dev/null 2>&1; then
-            echo "SEARCH_FROM=$image" >> "$GITHUB_ENV"
-            echo "prebuilt search module pulled; the modules build will skip compiling valkey-search"
-          else
-            echo "prebuilt search module not available to this job; building valkey-search from source"
-          fi
+          set -eu
+          api="$SERVER_URL/api/v1/repos/$REPOSITORY/releases?limit=30"
+          url=$(curl -fsSL -H "Authorization: token $JOB_TOKEN" "$api" | python3 -c '
+          import json, sys
+          tag = "module-search-1.3.0-bookworm"
+          for rel in json.load(sys.stdin):
+              if rel.get("tag_name") == tag:
+                  for asset in rel.get("assets") or []:
+                      if asset.get("name") == "libsearch.so":
+                          print(asset["browser_download_url"])
+                          raise SystemExit(0)
+          raise SystemExit("prebuilt libsearch.so draft asset not found")
+          ')
+          dir="$RUNNER_TEMP/cmo-search"
+          mkdir -p "$dir"
+          curl -fsSL -H "Authorization: token $JOB_TOKEN" -o "$dir/libsearch.so" "$url"
+          echo "7c20e44c01808eb57b50817c74dd4362199c7be9f2da0b56ec633a66e8dc9bed  $dir/libsearch.so" | sha256sum -c -
+          chmod 755 "$dir/libsearch.so"
+          printf 'FROM scratch\nCOPY libsearch.so /libsearch.so\n' > "$dir/Dockerfile"
+          docker build -t cmo-module-search:1.3.0-bookworm "$dir"
+          echo "SEARCH_FROM=cmo-module-search:1.3.0-bookworm" >> "$GITHUB_ENV"
+          echo "prebuilt search module loaded; the modules build will skip compiling valkey-search"
 
       - name: Build modules image and verify JSON, Bloom, Search/Vector, Time-Series
         run: deploy/ci/test-modules-image.sh
