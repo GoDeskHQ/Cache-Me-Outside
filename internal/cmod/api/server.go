@@ -191,7 +191,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/billing/coupon/preview", s.authed(s.couponPreview))
 
 	m.HandleFunc("/", s.web)
-	return s.recoverer(s.instrument(s.headers(m)))
+	return s.recoverer(s.instrument(s.headers(gzipStatic(m))))
 }
 
 // ---- middleware ----

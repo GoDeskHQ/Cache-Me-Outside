@@ -1,6 +1,7 @@
 package api
 
 import (
+	"html"
 	"net/http"
 	"net/url"
 	"os"
@@ -119,7 +120,13 @@ func (s *Server) web(w http.ResponseWriter, r *http.Request) {
 	// Policy and trust pages carry their text in the HTML itself, and "/"
 	// carries the hero shell for fast first contentful paint; the app
 	// replaces it seamlessly when it starts.
-	if doc, ok := s.policyDoc(clean); ok {
+	if doc, plans, ok := s.prerenderedPage(clean); ok {
+		attrs := " data-prerender=\"1\""
+		if plans != "" {
+			attrs += " data-plans=\"" + html.EscapeString(plans) + "\""
+		}
+		index = []byte(strings.Replace(string(index), "<div id=\"root\" data-shell=\"cmo\"></div>", "<div id=\"root\" data-shell=\"cmo\""+attrs+">"+doc+"</div>", 1))
+	} else if doc, ok := s.policyDoc(clean); ok {
 		index = []byte(strings.Replace(string(index), "<div id=\"root\" data-shell=\"cmo\"></div>", "<div id=\"root\" data-shell=\"cmo\">"+doc+"</div>", 1))
 	} else if clean == "/" {
 		index = []byte(strings.Replace(string(index), "<div id=\"root\" data-shell=\"cmo\"></div>", "<div id=\"root\" data-shell=\"cmo\">"+landingShellHTML()+"</div>", 1))
