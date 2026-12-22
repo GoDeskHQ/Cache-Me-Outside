@@ -40,10 +40,13 @@ COPY --from=bloom /libbloom.so /usr/local/lib/cmo-modules/libbloom.so
 COPY --from=search /libsearch.so /usr/local/lib/cmo-modules/libsearch.so
 
 # timeseries.so is compiled by the base Dockerfile into /usr/local/lib/cmo/timeseries.so.
-# Expose it under /usr/local/lib/cmo-modules as well and enforce readable permissions for uid 999.
+# Expose it under /usr/local/lib/cmo-modules as well.
+# Valkey refuses to load a module that is not executable, so keep these readable
+# and executable for uid 999 (755), not 644.
 RUN chmod 755 /usr/local/lib/cmo-modules \
-    && chmod 644 /usr/local/lib/cmo-modules/libjson.so /usr/local/lib/cmo-modules/libbloom.so /usr/local/lib/cmo-modules/libsearch.so \
+    && chmod 755 /usr/local/lib/cmo-modules/libjson.so /usr/local/lib/cmo-modules/libbloom.so /usr/local/lib/cmo-modules/libsearch.so \
     && test -r /usr/local/lib/cmo/timeseries.so \
+    && chmod 755 /usr/local/lib/cmo/timeseries.so \
     && ln -sf /usr/local/lib/cmo/timeseries.so /usr/local/lib/cmo-modules/libtimeseries.so
 
 LABEL org.opencontainers.image.title="Cache-Me-Outside Modules" \
