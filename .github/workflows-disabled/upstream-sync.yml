@@ -2,7 +2,7 @@ name: Sync upstream engine
 
 on:
   schedule:
-    # Monday 06:00 UTC. Opens a pull request; does not push to unstable.
+    # Monday 06:00 UTC. Opens a pull request; does not push to main.
     - cron: "0 6 * * 1"
   workflow_dispatch:
 
@@ -24,7 +24,7 @@ jobs:
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
         with:
           fetch-depth: 0
-          ref: unstable
+          ref: main
 
       - name: Merge upstream unstable and open a pull request
         env:

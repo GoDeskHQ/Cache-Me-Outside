@@ -6,7 +6,7 @@ name: CMO CI
 # from the workspace (the Docker daemon may not share its filesystem).
 on:
   push:
-    branches: [unstable, main]
+    branches: [main]
   pull_request:
   workflow_dispatch:
 

@@ -50,3 +50,27 @@ func TestCLIDiskPrune(t *testing.T) {
 		}
 	}
 }
+
+func TestCLIDiskAndSnapshotHelp(t *testing.T) {
+	cases := []struct {
+		args []string
+		want string
+	}{
+		{[]string{"disk", "--help"}, "usage: cmo disk status|config|prune"},
+		{[]string{"disk", "-h"}, "usage: cmo disk status|config|prune"},
+		{[]string{"disk", "help"}, "usage: cmo disk status|config|prune"},
+		{[]string{"snapshot", "--help"}, "usage: cmo snapshot get PROJECT"},
+		{[]string{"snapshot", "-h"}, "usage: cmo snapshot get PROJECT"},
+		{[]string{"snapshot", "help"}, "usage: cmo snapshot get PROJECT"},
+	}
+	for _, tc := range cases {
+		var out, errb bytes.Buffer
+		code := run(tc.args, env{in: strings.NewReader(""), out: &out, err: &errb, getenv: func(string) string { return "" }})
+		if code != 0 {
+			t.Fatalf("%v exited %d: %s", tc.args, code, errb.String())
+		}
+		if !strings.Contains(out.String(), tc.want) {
+			t.Fatalf("%v output %q missing %q", tc.args, out.String(), tc.want)
+		}
+	}
+}
