@@ -97,7 +97,8 @@ start_server {tags {"shutdown external:skip"} overrides {save {900 1}}} {
     test {SHUTDOWN will abort if rdb save failed on signal} {
         # trigger a shutdown which will save an rdb
         exec kill -SIGINT $pid
-        wait_for_log_messages 0 {"*Error trying to save the DB, can't exit*"} 0 100 10
+        # Shared runners can take longer than 1s to finish the failed RDB save.
+        wait_for_log_messages 0 {"*Error trying to save the DB, can't exit*"} 0 600 10
     }
     test {SHUTDOWN will abort if rdb save failed on shutdown command} {
         catch {[r shutdown]} err
