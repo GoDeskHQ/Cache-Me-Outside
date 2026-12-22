@@ -4,10 +4,18 @@
 #   docker build -f Dockerfile.modules --build-arg BASE=cache-me-outside:local -t cache-me-outside:modules .
 # Run with e.g. CMO_MODULES="json bloom search timeseries" (or include "vector" as an alias for search).
 # Module tags are pinned to stable releases; bump deliberately and verify with deploy/ci/test-modules-image.sh.
+#
+# Search is the slow module: valkey-search compiles gRPC, Protobuf and Abseil from
+# source, which can take longer than a release runner allows. SEARCH_FROM selects
+# where libsearch.so comes from. The default, "search", builds it from source in
+# the stage below. Set it to a prebuilt image that holds /libsearch.so (same
+# Debian 12 Bookworm amd64 build) to skip that compile, for example:
+#   --build-arg SEARCH_FROM=gitgoat.io/godeskadmin/cache-me-outside/cmo-module-search:1.3.0-bookworm
 ARG BASE=cache-me-outside:local
 ARG JSON_TAG=1.0.3
 ARG BLOOM_TAG=1.0.1
 ARG SEARCH_TAG=1.3.0
+ARG SEARCH_FROM=search
 
 FROM debian:bookworm-slim AS json
 ARG JSON_TAG
@@ -34,10 +42,13 @@ RUN git clone --depth 1 -b "${SEARCH_TAG}" https://github.com/valkey-io/valkey-s
     && if ./build.sh --help 2>&1 | grep -q -- '--release'; then ./build.sh --release; else ./build.sh; fi \
     && find /m -name 'libsearch.so' -exec cp {} /libsearch.so \;
 
+# Resolves to the source-built stage above unless SEARCH_FROM names a prebuilt image.
+FROM ${SEARCH_FROM} AS search-out
+
 FROM ${BASE}
 COPY --from=json /libjson.so /usr/local/lib/cmo-modules/libjson.so
 COPY --from=bloom /libbloom.so /usr/local/lib/cmo-modules/libbloom.so
-COPY --from=search /libsearch.so /usr/local/lib/cmo-modules/libsearch.so
+COPY --from=search-out /libsearch.so /usr/local/lib/cmo-modules/libsearch.so
 
 # timeseries.so is compiled by the base Dockerfile into /usr/local/lib/cmo/timeseries.so.
 # Expose it under /usr/local/lib/cmo-modules as well.
