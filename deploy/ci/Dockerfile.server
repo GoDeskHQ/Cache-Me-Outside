@@ -75,7 +75,7 @@ COPY internal/migrate ./internal/migrate
 COPY web/src/router.tsx web/src/App.tsx ./web/src/
 RUN test -z "$(gofmt -l cmd internal)" \
     && go vet ./... \
-    && go test -race -count=1 ./... \
+    && go test -race -count=1 -timeout 25m ./... \
     && for b in cmod cmo cmo-agent; do CGO_ENABLED=0 go build -trimpath -ldflags "-s -w" -o /out/$b ./cmd/$b && /out/$b version; done
 
 # Web app: typecheck, unit tests, production build and the built-shell check

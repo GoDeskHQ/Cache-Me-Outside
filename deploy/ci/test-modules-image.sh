@@ -101,7 +101,14 @@ if [ -z "${CMO_BASE_IMAGE:-}" ]; then
     docker build -t "$base_image" -f Dockerfile .
 fi
 if [ -z "${CMO_MODULES_IMAGE:-}" ]; then
-    docker build -t "$mod_image" -f Dockerfile.modules --build-arg BASE="$base_image" .
+    # Optional SEARCH_FROM: a prebuilt image holding /libsearch.so (see Dockerfile.modules).
+    # Empty by default, which keeps the full source build of valkey-search.
+    search_args=()
+    if [ -n "${SEARCH_FROM:-}" ]; then
+        search_args=(--build-arg "SEARCH_FROM=${SEARCH_FROM}")
+        echo "using prebuilt search module from ${SEARCH_FROM}"
+    fi
+    docker build -t "$mod_image" -f Dockerfile.modules --build-arg BASE="$base_image" "${search_args[@]}" .
 fi
 
 docker volume create "$auth_vol" >/dev/null

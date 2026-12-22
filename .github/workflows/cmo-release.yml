@@ -152,7 +152,10 @@ jobs:
             echo "$name $VERSION $digest" | tee -a dist/images.txt
           }
           build cmo-server -f Dockerfile
-          build cmo-server-modules -f Dockerfile.modules --build-arg BASE="$IMAGE_BASE/cmo-server:$VERSION"
+          # Use the prebuilt valkey-search 1.3.0 libsearch.so (Debian 12 Bookworm amd64)
+          # so the modules image does not recompile gRPC and stays inside the runner time limit.
+          build cmo-server-modules -f Dockerfile.modules --build-arg BASE="$IMAGE_BASE/cmo-server:$VERSION" \
+            --build-arg SEARCH_FROM="$IMAGE_BASE/cmo-module-search:1.3.0-bookworm"
           build cmod -f deploy/cmod/Dockerfile
           build cmo-agent -f deploy/agent/Dockerfile
 

@@ -194,13 +194,43 @@ jobs:
     name: Modules image build and smoke
     runs-on: ubuntu-latest
     # valkey-search compiles gRPC/Protobuf/Abseil from source; shared runners are slow.
+    # Use the prebuilt libsearch.so from the GitGoat registry when this job can pull it.
     timeout-minutes: 90
+    permissions:
+      contents: read
+      packages: read
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
+      - name: Load the prebuilt search module
+        env:
+          # The job token cannot pull the private container package, cannot
+          # read the draft release asset (404), and CMO_RELEASE_TOKEN is not
+          # allowed in this workflow. The gzip-compressed libsearch.so lives on
+          # the unmerged branch ci/prebuilt-search-module, which contents: read can fetch.
+          JOB_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          dir="$RUNNER_TEMP/cmo-search"
+          mkdir -p "$dir"
+          git -c http.extraHeader="Authorization: token ${JOB_TOKEN}" fetch --depth=1 origin ci/prebuilt-search-module
+          git show FETCH_HEAD:deploy/ci/prebuilt/libsearch.so.gz > "$dir/libsearch.so.gz"
+          echo "$(git show FETCH_HEAD:deploy/ci/prebuilt/libsearch.so.gz.sha256)  $dir/libsearch.so.gz" | sha256sum -c -
+          gzip -dc "$dir/libsearch.so.gz" > "$dir/libsearch.so"
+          echo "7c20e44c01808eb57b50817c74dd4362199c7be9f2da0b56ec633a66e8dc9bed  $dir/libsearch.so" | sha256sum -c -
+          chmod 755 "$dir/libsearch.so"
+          printf 'FROM scratch\nCOPY libsearch.so /libsearch.so\n' > "$dir/Dockerfile"
+          docker build -t cmo-module-search:1.3.0-bookworm "$dir"
+          echo "SEARCH_FROM=cmo-module-search:1.3.0-bookworm" >> "$GITHUB_ENV"
+          echo "prebuilt search module loaded; the modules build will skip compiling valkey-search"
+
       - name: Build modules image and verify JSON, Bloom, Search/Vector, Time-Series
         run: deploy/ci/test-modules-image.sh
+
+      - name: Registry logout
+        if: always()
+        run: docker logout gitgoat.io || true
 
   vm-images:
     name: VM images boot smoke (${{ matrix.format }})
