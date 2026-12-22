@@ -25,7 +25,9 @@ FROM debian:bookworm-slim AS search
 ARG SEARCH_TAG
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates ninja-build python3 && rm -rf /var/lib/apt/lists/*
 RUN git clone --depth 1 -b "${SEARCH_TAG}" https://github.com/valkey-io/valkey-search /m \
-    && cd /m && ./build.sh --release && find /m -name 'libsearch.so' -exec cp {} /libsearch.so \;
+    && cd /m \
+    && if ./build.sh --help 2>&1 | grep -q -- '--release'; then ./build.sh --release; else ./build.sh; fi \
+    && find /m -name 'libsearch.so' -exec cp {} /libsearch.so \;
 
 FROM ${BASE}
 COPY --from=json /libjson.so /usr/local/lib/cmo-modules/libjson.so
