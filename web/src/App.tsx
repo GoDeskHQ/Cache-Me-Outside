@@ -4,16 +4,12 @@ import { useSession } from "./session";
 import { Mark } from "./components/ui";
 import { pageview } from "./beacon";
 import { Landing, NotFound } from "./pages/public";
+import { About, Contact, Cookies, Legal, Pricing, Security, Trust } from "./pages/public-info";
 
-const PublicInfo = {
-  Pricing: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Pricing }))),
-  About: lazy(() => import("./pages/public-info").then((m) => ({ default: m.About }))),
-  Trust: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Trust }))),
-  Contact: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Contact }))),
-  Legal: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Legal }))),
-  Security: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Security }))),
-  Cookies: lazy(() => import("./pages/public-info").then((m) => ({ default: m.Cookies }))),
-};
+// Public info pages ship in the entry bundle: cmod prerenders them into the
+// HTML and the client hydrates that markup, so they must render synchronously
+// (a lazy chunk would suspend to the "Loading…" fallback and repaint).
+const PublicInfo = { Pricing, About, Trust, Contact, Legal, Security, Cookies };
 
 const AuthPages = {
   Login: lazy(() => import("./pages/auth").then((m) => ({ default: m.Login }))),
@@ -39,12 +35,21 @@ const AdminPages = {
 };
 
 function ThemeToggle() {
-  const [t, setT] = useState<string>(() => (typeof localStorage !== "undefined" && localStorage.getItem("cmo.theme")) || "auto");
+  // Start from "auto" on both the prerendered server HTML and the first client
+  // render so hydration matches, then adopt the saved choice after mount.
+  const [t, setT] = useState<string>("auto");
+  const [ready, setReady] = useState(false);
   useEffect(() => {
-    if (typeof document === "undefined") return;
+    let saved = "auto";
+    try { saved = localStorage.getItem("cmo.theme") || "auto"; } catch { /* private mode */ }
+    if (saved !== "auto") setT(saved);
+    setReady(true);
+  }, []);
+  useEffect(() => {
+    if (!ready || typeof document === "undefined") return;
     if (t === "auto") delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = t;
     try { localStorage.setItem("cmo.theme", t); } catch { /* private mode */ }
-  }, [t]);
+  }, [t, ready]);
   const next = t === "auto" ? "dark" : t === "dark" ? "light" : "auto";
   return <button type="button" className="theme" onClick={() => setT(next)} aria-label={"Theme: " + t + ". Switch to " + next}>{t === "dark" ? "◐" : t === "light" ? "◑" : "◎"}</button>;
 }

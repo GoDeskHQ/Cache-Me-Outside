@@ -16,7 +16,7 @@ export function PlanCards({ plans, onPick, current }: { plans: Plan[]; onPick?: 
         const c = PLAN_COPY[p.plan] ?? { mem: "", blurb: "", points: [] };
         return (
           <article key={p.plan} className={"plan surface" + (i === 1 ? " plan--featured" : "") + (current === p.plan ? " plan--current" : "")}>
-            <header><h3>{p.plan[0].toUpperCase() + p.plan.slice(1)}</h3><span className="plan__mem">{c.mem}</span></header>
+            <header><h2 className="plan__name">{p.plan[0].toUpperCase() + p.plan.slice(1)}</h2><span className="plan__mem">{c.mem}</span></header>
             <p className="plan__price">{p.price_cents > 0 ? <>{money(p.price_cents, p.currency)}<small>/month</small></> : <small>Contact us</small>}</p>
             <p className="muted">{c.blurb}</p>
             <ul>{c.points.map((x) => <li key={x}>{x}</li>)}</ul>
@@ -29,15 +29,29 @@ export function PlanCards({ plans, onPick, current }: { plans: Plan[]; onPick?: 
   );
 }
 
+/** Plans embedded by cmod in the prerendered /pricing HTML, if present. */
+export function prerenderedPlans(root: Element | null = typeof document === "undefined" ? null : document.getElementById("root")): Plan[] | null {
+  const raw = root?.getAttribute("data-plans");
+  if (!raw) return null;
+  try {
+    const plans = JSON.parse(raw);
+    return Array.isArray(plans) && plans.length > 0 ? (plans as Plan[]) : null;
+  } catch { return null; }
+}
+
 export function Pricing() {
   const { data, error } = useApi<BillingConfig>("/api/billing/config");
+  // Start from the plans cmod embedded in the HTML so hydration matches the
+  // prerendered cards; the API response replaces them once it arrives.
+  const [initial] = useState<Plan[] | null>(() => prerenderedPlans());
+  const plans = data?.plans ?? initial;
   return (
     <section className="page">
       <p className="eyebrow">Pricing</p>
       <h1>Pay for memory, not seats.</h1>
       <p className="lede">Every plan includes ACL users, scoped keys, metrics and the CLI. Coupon codes apply at checkout.</p>
       {error && <Notice kind="error">{error}</Notice>}
-      {data ? <PlanCards plans={data.plans} /> : !error && <p className="muted">Loading plans…</p>}
+      {plans ? <PlanCards plans={plans} /> : !error && <p className="muted">Loading plans…</p>}
     </section>
   );
 }
@@ -74,16 +88,38 @@ export function Contact() {
   );
 }
 
-type Doc = { title: string; updated: string; sections: { heading: string; body: string }[] };
+// Mirrors privacyDoc and termsDoc in internal/cmod/api/public.go, which cmod
+// prerenders into /privacy and /terms. Rendering the same text up front keeps
+// hydration identical to the HTML; the API copy refreshes it afterwards.
+export type LegalDoc = { title: string; updated: string; sections: { heading: string; body: string }[] };
+export const LEGAL_UPDATED = "2026-12-12";
+export const LEGAL_DOCS: Record<"privacy" | "terms", LegalDoc> = {
+  privacy: { title: "Privacy Policy", updated: LEGAL_UPDATED, sections: [
+    { heading: "What we collect", body: "Account email, a password hash (never the password), billing status from our payment processor, and the configuration of the cache instances you create. If you opt in to text messages we store your phone number and the time and IP address of your consent." },
+    { heading: "Payments", body: "Card details are entered on our payment processor's hosted pages or fields and never reach our servers." },
+    { heading: "Analytics", body: "We record page views and click positions per page without cookies, IP addresses or user identifiers, and we honour Do Not Track and Global Privacy Control signals by recording nothing." },
+    { heading: "Contact form", body: "Messages you send through the contact form are kept in our customer records so we can reply." },
+    { heading: "Your choices", body: "You can change text-message consent, two-factor settings and API tokens from your account at any time, and ask us to delete your account and data." },
+    { heading: "Security", body: "Report security issues as described in /.well-known/security.txt." },
+  ] },
+  terms: { title: "Terms of Service", updated: LEGAL_UPDATED, sections: [
+    { heading: "Service", body: "Cache Me Outside provides managed RESP-compatible cache instances. You are responsible for the data you store and for keeping your credentials and API tokens secret." },
+    { heading: "Acceptable use", body: "Do not use the service for unlawful content, to attack other systems, or to exceed your plan's resources on purpose." },
+    { heading: "Billing", body: "Paid plans are billed through our payment processor. Coupons apply as stated when redeemed and may be limited in uses." },
+    { heading: "SMS messaging terms", body: "Text messages are sent only if you opt in by checking the text-message consent box. Messages are account and service notifications; frequency varies. Message and data rates may apply. Reply STOP to opt out or HELP for help at any time. Consent is not a condition of purchase. We store your consent flag, its time and the IP address it came from, and we do not sell or share mobile numbers or consent data with third parties for marketing." },
+    { heading: "Availability and liability", body: "The service is provided as is, to the extent the law allows, without guarantees beyond any written service level agreement." },
+    { heading: "Changes", body: "We may update these terms; the date above shows the latest revision." },
+  ] },
+};
+
 export function Legal({ kind }: { kind: "privacy" | "terms" }) {
-  const { data, error } = useApi<Doc>("/api/legal/" + kind);
+  const { data, error } = useApi<LegalDoc>("/api/legal/" + kind);
+  const doc = data ?? LEGAL_DOCS[kind];
   return (
     <article className="page narrow prose">
       {error && <Notice kind="error">{error}</Notice>}
-      {data && <>
-        <h1>{data.title}</h1><p className="muted">Last updated {data.updated}</p>
-        {data.sections.map((s) => <section key={s.heading} id={s.heading.toLowerCase().replace(/[^a-z]+/g, "-")}><h2>{s.heading}</h2><p>{s.body}</p></section>)}
-      </>}
+      <h1>{doc.title}</h1><p className="muted">Last updated {doc.updated}</p>
+      {doc.sections.map((s) => <section key={s.heading} id={s.heading.toLowerCase().replace(/[^a-z]+/g, "-")}><h2>{s.heading}</h2><p>{s.body}</p></section>)}
     </article>
   );
 }
