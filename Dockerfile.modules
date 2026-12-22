@@ -24,8 +24,13 @@ RUN git clone --depth 1 -b "${BLOOM_TAG}" https://github.com/valkey-io/valkey-bl
 FROM debian:bookworm-slim AS search
 ARG SEARCH_TAG
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates ninja-build python3 libssl-dev pkg-config && rm -rf /var/lib/apt/lists/*
+# valkey-search builds gRPC, Protobuf and Abseil from source, and its build.sh
+# always configures with -DBUILD_UNIT_TESTS=ON. The unit tests are not needed to
+# produce libsearch.so and cost CI time, so turn them off.
 RUN git clone --depth 1 -b "${SEARCH_TAG}" https://github.com/valkey-io/valkey-search /m \
     && cd /m \
+    && sed -i 's/-DBUILD_UNIT_TESTS=ON/-DBUILD_UNIT_TESTS=OFF/g' build.sh \
+    && ! grep -q -- '-DBUILD_UNIT_TESTS=ON' build.sh \
     && if ./build.sh --help 2>&1 | grep -q -- '--release'; then ./build.sh --release; else ./build.sh; fi \
     && find /m -name 'libsearch.so' -exec cp {} /libsearch.so \;
 

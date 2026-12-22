@@ -193,7 +193,8 @@ jobs:
   modules-image:
     name: Modules image build and smoke
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    # valkey-search compiles gRPC/Protobuf/Abseil from source; shared runners are slow.
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
