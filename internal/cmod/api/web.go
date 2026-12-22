@@ -21,7 +21,7 @@ const WebCSP = "default-src 'self'; script-src 'self' https://js.stripe.com http
 // shell with a 404 status, so the app shows its 404 page and crawlers see a
 // real miss.
 var spaExact = map[string]bool{
-	"/": true, "/pricing": true, "/about": true, "/trust": true, "/contact": true, "/privacy": true, "/terms": true, "/security": true,
+	"/": true, "/pricing": true, "/about": true, "/trust": true, "/contact": true, "/privacy": true, "/terms": true, "/cookies": true, "/security": true,
 	"/login": true, "/register": true, "/verify": true, "/forgot": true,
 	"/app": true, "/app/billing": true, "/app/account": true, "/app/memory": true, "/app/monitoring": true, "/app/activity": true,
 	"/admin": true, "/admin/ops": true, "/admin/heatmap": true, "/admin/crm": true, "/admin/coupons": true, "/admin/audit": true,

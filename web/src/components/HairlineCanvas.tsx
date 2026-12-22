@@ -15,13 +15,28 @@ function isDarkTheme(): boolean {
     : false;
 }
 
-function reducedMotion(): boolean {
-  return typeof window !== "undefined" && typeof window.matchMedia === "function"
-    ? window.matchMedia("(prefers-reduced-motion: reduce)").matches
-    : true;
+function media(query: string): boolean {
+  return typeof window !== "undefined" && typeof window.matchMedia === "function" ? window.matchMedia(query).matches : false;
 }
 
-/** Clean-room GoDesk pointer-reactive hairline animation for hero and 404 surfaces only. */
+function reducedMotion(): boolean {
+  return typeof window === "undefined" || typeof window.matchMedia !== "function"
+    ? true
+    : window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+}
+
+/** Small screens, touch-first devices and low-core CPUs get one static frame instead of a running loop. */
+function liteDevice(): boolean {
+  if (typeof window === "undefined") return true;
+  const narrow = window.innerWidth < 768 || media("(max-width: 767px)");
+  const coarse = media("(pointer: coarse)");
+  const lowCore = typeof navigator !== "undefined" && (navigator.hardwareConcurrency || 8) <= 4;
+  return narrow || coarse || lowCore;
+}
+
+/** Clean-room GoDesk pointer-reactive hairline animation for hero and 404 surfaces only.
+ *  The animation loop only runs while something is moving: it stops once the lines settle,
+ *  while the canvas is offscreen or the tab is hidden, and never starts on lite devices. */
 export default function HairlineCanvas({ surface }: HairlineCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
 
@@ -40,19 +55,16 @@ export default function HairlineCanvas({ surface }: HairlineCanvasProps) {
     let smoothX = -9999;
     let smoothY = -9999;
     let active = false;
-    const staticMode = reducedMotion();
+    let onscreen = true;
+    let disposed = false;
+    const staticMode = reducedMotion() || liteDevice();
 
-    const resize = () => {
-      const parent = canvas.parentElement;
-      width = Math.max(parent?.clientWidth || window.innerWidth, 300);
-      height = Math.max(parent?.clientHeight || 420, 260);
-      dpr = Math.min(window.devicePixelRatio || 1, 2);
-      canvas.width = Math.floor(width * dpr);
-      canvas.height = Math.floor(height * dpr);
-      canvas.style.width = width + "px";
-      canvas.style.height = height + "px";
-      drawFrame(0);
-    };
+    // Ambient drift runs for a short, bounded intro and then eases to rest.
+    const INTRO_MS = 2400;
+    const SETTLE_MS = 900;
+    let introStart = 0;
+    let amp = 1;
+    let lastNow = 0;
 
     const drawFrame = (time: number) => {
       ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
@@ -76,7 +88,7 @@ export default function HairlineCanvas({ surface }: HairlineCanvasProps) {
 
         for (let s = 0; s <= segments; s++) {
           const x = (s / segments) * width;
-          let dy = staticMode ? 0 : Math.sin(time * 0.0007 + r * 0.9 + s * 0.35) * 3.5;
+          let dy = staticMode ? 0 : Math.sin(time * 0.0007 + r * 0.9 + s * 0.35) * 3.5 * amp;
 
           if (active && !staticMode) {
             const dx = x - smoothX;
@@ -95,6 +107,49 @@ export default function HairlineCanvas({ surface }: HairlineCanvasProps) {
       }
     };
 
+    const resize = () => {
+      const parent = canvas.parentElement;
+      width = Math.max(parent?.clientWidth || window.innerWidth, 300);
+      height = Math.max(parent?.clientHeight || 420, 260);
+      dpr = Math.min(window.devicePixelRatio || 1, 2);
+      canvas.width = Math.floor(width * dpr);
+      canvas.height = Math.floor(height * dpr);
+      canvas.style.width = width + "px";
+      canvas.style.height = height + "px";
+      if (staticMode || !raf) drawFrame(staticMode ? 0 : lastNow);
+    };
+
+    const canRun = () => !disposed && !staticMode && onscreen && !document.hidden;
+
+    const loop = (now: number) => {
+      raf = 0;
+      if (!canRun()) return;
+      lastNow = now;
+      if (!introStart) introStart = now;
+      const since = now - introStart;
+      amp = since <= INTRO_MS ? 1 : Math.max(0, 1 - (since - INTRO_MS) / SETTLE_MS);
+
+      const prevX = smoothX;
+      const prevY = smoothY;
+      smoothX += (pointerX - smoothX) * 0.12;
+      smoothY += (pointerY - smoothY) * 0.12;
+      drawFrame(now);
+
+      const pointerMoving =
+        active && (Math.abs(pointerX - smoothX) > 0.3 || Math.abs(pointerY - smoothY) > 0.3 || prevX !== smoothX || prevY !== smoothY);
+      if (amp > 0 || pointerMoving) {
+        raf = window.requestAnimationFrame(loop);
+      } else if (!active) {
+        // Fully at rest: draw the straight resting lines once and stop ticking.
+        drawFrame(0);
+      }
+    };
+
+    const wake = () => {
+      if (raf || !canRun()) return;
+      raf = window.requestAnimationFrame(loop);
+    };
+
     const onMove = (e: PointerEvent) => {
       const rect = canvas.getBoundingClientRect();
       pointerX = e.clientX - rect.left;
@@ -104,10 +159,24 @@ export default function HairlineCanvas({ surface }: HairlineCanvasProps) {
         smoothY = pointerY;
       }
       active = pointerX >= 0 && pointerX <= rect.width && pointerY >= 0 && pointerY <= rect.height;
+      wake();
     };
 
     const onLeave = () => {
       active = false;
+      // Let the lines relax back to their resting shape, then stop.
+      introStart = lastNow - INTRO_MS;
+      amp = Math.max(amp, 0.0001);
+      wake();
+    };
+
+    const onVisibility = () => {
+      if (document.hidden) {
+        if (raf) window.cancelAnimationFrame(raf);
+        raf = 0;
+      } else {
+        wake();
+      }
     };
 
     resize();
@@ -118,29 +187,42 @@ export default function HairlineCanvas({ surface }: HairlineCanvasProps) {
     const mo =
       typeof MutationObserver !== "undefined"
         ? new MutationObserver(() => {
-            if (staticMode) drawFrame(0);
+            drawFrame(staticMode || !raf ? 0 : lastNow);
           })
         : null;
     mo?.observe(document.documentElement, { attributes: true, attributeFilter: ["data-theme"] });
 
+    const io =
+      !staticMode && typeof IntersectionObserver !== "undefined"
+        ? new IntersectionObserver(
+            (entries) => {
+              onscreen = entries.some((e) => e.isIntersecting);
+              if (!onscreen) {
+                if (raf) window.cancelAnimationFrame(raf);
+                raf = 0;
+              } else {
+                wake();
+              }
+            },
+            { threshold: 0 }
+          )
+        : null;
+    io?.observe(canvas);
+
     if (!staticMode) {
       window.addEventListener("pointermove", onMove, { passive: true });
       window.addEventListener("pointerleave", onLeave, { passive: true });
-
-      const loop = (now: number) => {
-        raf = window.requestAnimationFrame(loop);
-        if (document.hidden) return;
-        smoothX += (pointerX - smoothX) * 0.12;
-        smoothY += (pointerY - smoothY) * 0.12;
-        drawFrame(now);
-      };
-      raf = window.requestAnimationFrame(loop);
+      document.addEventListener("visibilitychange", onVisibility);
+      wake();
     }
 
     return () => {
-      window.cancelAnimationFrame(raf);
+      disposed = true;
+      if (raf) window.cancelAnimationFrame(raf);
       window.removeEventListener("pointermove", onMove);
       window.removeEventListener("pointerleave", onLeave);
+      document.removeEventListener("visibilitychange", onVisibility);
+      io?.disconnect();
       ro?.disconnect();
       mo?.disconnect();
     };

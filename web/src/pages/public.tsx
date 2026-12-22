@@ -32,7 +32,7 @@ export function Landing() {
           ["Encryption at rest", "Instances can be encrypted with keys held by the Encryptoglyph key service; we store only the reference."],
           ["Honest metrics", "Memory, keys, clients, ops per second and hit ratio per instance, from the console, the CLI or the API."],
           ["Your terms", "Eviction policy, memory and safe server settings are yours to change. Deletes always ask twice."],
-        ].map(([h, p]) => <article key={h} className="feature"><h3>{h}</h3><p>{p}</p></article>)}
+        ].map(([h, p]) => <article key={h} className="feature"><h2>{h}</h2><p>{p}</p></article>)}
       </section>
       <section className="band surface">
         <div><h2>CLI and desktop app included</h2><p>Everything in the console is in the API. Create a token in Account settings and use it from the CLI or the desktop app.</p></div>
