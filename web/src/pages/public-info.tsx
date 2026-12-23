@@ -143,10 +143,19 @@ export function Cookies() {
   );
 }
 
+// Dates these pages showed before the build-time prerender (PR #33) replaced
+// the server text shell from internal/cmod/api/crawl.go (policyDoc).
+export const PAGE_UPDATED = { security: "2026-12-12", about: "2026-12-21", trust: "2026-12-21" } as const;
+
+function LastUpdated({ date }: { date: string }) {
+  return <p className="muted">Last updated {date}</p>;
+}
+
 export function Security() {
   return (
     <article className="page narrow prose">
       <h1>Security</h1>
+      <LastUpdated date={PAGE_UPDATED.security} />
       <p className="lede">How we protect your account, your payments and your cached data.</p>
       <h2>Accounts</h2><p>Passwords are hashed with Argon2id. Browser sessions use HTTP-only cookies with CSRF protection, and API tokens for the CLI and desktop app are stored only as hashes. Email two-factor sign-in is available in Account settings.</p>
       <h2>Payments</h2><p>Card details go straight to our payment processor's hosted checkout or fields. They never touch our servers.</p>
@@ -161,6 +170,7 @@ export function About() {
   return (
     <article className="page narrow prose">
       <h1>About Cache Me Outside</h1>
+      <LastUpdated date={PAGE_UPDATED.about} />
       <p className="lede">Managed and self-hostable in-memory caching built by GoDesk for teams that want speed without giving up control.</p>
       <h2>Built by GoDesk</h2>
       <p>Cache Me Outside gives engineering teams predictable RESP-compatible caching without surrendering control of their keys, infrastructure, or telemetry. Existing clients that speak the standard RESP wire protocol connect with zero code rewrites.</p>
@@ -178,6 +188,7 @@ export function Trust() {
   return (
     <article className="page narrow prose">
       <h1>Trust &amp; Compliance</h1>
+      <LastUpdated date={PAGE_UPDATED.trust} />
       <p className="lede">Security controls, key custody, privacy posture, and operational transparency across Cache Me Outside.</p>
       <h2>Encryption and key custody</h2>
       <p>All browser and API traffic is protected by TLS with HSTS. Cache instances support encryption at rest with key references managed through Encryptoglyph; deleting an instance destroys its key reference.</p>

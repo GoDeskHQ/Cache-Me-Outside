@@ -26,6 +26,16 @@ try {
     if (!html.includes("<main id=\"main\">") || html.includes("Switched to client rendering")) {
       throw new Error("prerender of /" + r + " is incomplete");
     }
+    // Policy and trust pages must show a visible "Last updated" date in the
+    // prerendered HTML that cmod serves (regression: /security, /about and
+    // /trust lost it when PR #33 switched them to the React prerender).
+    const dated = { security: "2026-12-12", about: "2026-12-21", trust: "2026-12-21", privacy: "2026-12-12", terms: "2026-12-12" };
+    if (dated[r]) {
+      const text = html.replace(/<!-- -->/g, "");
+      if (!new RegExp("Last updated:?\\s*" + dated[r]).test(text)) {
+        throw new Error("prerender of /" + r + " is missing its visible 'Last updated " + dated[r] + "' date");
+      }
+    }
     writeFileSync(join(out, r + ".html"), html);
   }
   console.log("prerendered " + routes.length + " public pages into dist/prerender");

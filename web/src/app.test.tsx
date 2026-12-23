@@ -68,6 +68,13 @@ describe("routing", () => {
     expect(html).toContain(text);
     expect(html).toContain("Cache Me Outside");
   });
+  it.each([
+    ["/security", "2026-12-12"], ["/about", "2026-12-21"], ["/trust", "2026-12-21"],
+    ["/privacy", "2026-12-12"], ["/terms", "2026-12-12"],
+  ])("%s shows its visible Last updated date", async (path, date) => {
+    const html = (await render(path)).replace(/<!-- -->/g, "");
+    expect(html).toMatch(new RegExp('<p class="muted">Last updated ' + date + "</p>"));
+  });
   it("public pages contain no external cache brand names", async () => {
     for (const p of ["/", "/pricing", "/about", "/trust", "/security", "/contact"]) {
       const html = await render(p);
