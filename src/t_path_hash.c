@@ -755,6 +755,106 @@ void phscanCommand(client *c) {
     zfree(entries);
 }
 
+/* PHPATHCOUNT key [PREFIX prefix]: number of paths, or of paths starting
+ * with prefix. Upstream name for PHCARD (which stays). */
+void phpathcountCommand(client *c) {
+    if (c->argc != 2 && c->argc != 4) {
+        addReplyErrorArity(c);
+        return;
+    }
+    if (c->argc == 4 && strcasecmp(objectGetVal(c->argv[2]), "PREFIX")) {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    robj *o = lookupKeyRead(c->db, c->argv[1]);
+    if (checkType(c, o, OBJ_PATH_HASH)) return;
+    if (o == NULL) {
+        addReply(c, shared.czero);
+        return;
+    }
+    pathHashObject *path_hash = objectGetVal(o);
+    if (c->argc == 2) {
+        addReplyLongLong(c, raxSize(path_hash->index));
+        return;
+    }
+    sds prefix = objectGetVal(c->argv[3]);
+    size_t plen = sdslen(prefix);
+    long long n = 0;
+    raxIterator iter;
+    raxStart(&iter, path_hash->index);
+    raxSeek(&iter, ">=", (unsigned char *)prefix, plen);
+    while (raxNext(&iter) && pathHashPathHasPrefix(iter.key, iter.key_len, (unsigned char *)prefix, plen)) n++;
+    raxStop(&iter);
+    addReplyLongLong(c, n);
+}
+
+/* PHPATHDEL key path [WITHSUBPATHS]: delete one path (all its fields), or the
+ * path and every path below it ("path/..."). Replies with the number of
+ * paths deleted. */
+void phpathdelCommand(client *c) {
+    int subpaths = 0;
+    if (c->argc == 4) {
+        if (strcasecmp(objectGetVal(c->argv[3]), "WITHSUBPATHS")) {
+            addReplyErrorObject(c, shared.syntaxerr);
+            return;
+        }
+        subpaths = 1;
+    } else if (c->argc != 3) {
+        addReplyErrorArity(c);
+        return;
+    }
+    robj *o = lookupKeyWrite(c->db, c->argv[1]);
+    if (checkType(c, o, OBJ_PATH_HASH)) return;
+    if (o == NULL) {
+        addReply(c, shared.czero);
+        return;
+    }
+    pathHashObject *path_hash = objectGetVal(o);
+    sds path = objectGetVal(c->argv[2]);
+    size_t plen = sdslen(path);
+    long long deleted = 0;
+    void *payload = NULL;
+    if (raxRemove(path_hash->index, (unsigned char *)path, plen, &payload)) {
+        path_hash->num_fields -= hashTypeLength(payload);
+        decrRefCount(payload);
+        deleted++;
+    }
+    if (subpaths) {
+        /* Paths below `path`: the same bytes followed by '/' (unless the path
+         * already ends with '/'). */
+        sds below = sdsdup(path);
+        if (plen == 0 || below[plen - 1] != '/') below = sdscatlen(below, "/", 1);
+        size_t blen = sdslen(below);
+        while (1) {
+            sds paths[PATH_HASH_DELETE_CHUNK_SIZE];
+            size_t n = 0;
+            raxIterator iter;
+            raxStart(&iter, path_hash->index);
+            raxSeek(&iter, ">=", (unsigned char *)below, blen);
+            while (n < PATH_HASH_DELETE_CHUNK_SIZE && raxNext(&iter) &&
+                   pathHashPathHasPrefix(iter.key, iter.key_len, (unsigned char *)below, blen))
+                paths[n++] = sdsnewlen(iter.key, iter.key_len);
+            raxStop(&iter);
+            if (n == 0) break;
+            for (size_t i = 0; i < n; i++) {
+                serverAssert(raxRemove(path_hash->index, (unsigned char *)paths[i], sdslen(paths[i]), &payload));
+                path_hash->num_fields -= hashTypeLength(payload);
+                decrRefCount(payload);
+                sdsfree(paths[i]);
+            }
+            deleted += n;
+        }
+        sdsfree(below);
+    }
+    if (deleted) {
+        /* Like PHDELPREFIX, an emptied path hash stays (empty) in the keyspace. */
+        signalModifiedKey(c, c->db, c->argv[1]);
+        notifyKeyspaceEvent(NOTIFY_PATH_HASH, "phpathdel", c->argv[1], c->db->id);
+        server.dirty += deleted;
+    }
+    addReplyLongLong(c, deleted);
+}
+
 void phcardCommand(client *c) {
     robj *o = lookupKeyRead(c->db, c->argv[1]);
     if (checkType(c, o, OBJ_PATH_HASH)) return;

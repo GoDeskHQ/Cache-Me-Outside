@@ -1368,6 +1368,7 @@ long long clientsTimeProc(struct aeEventLoop *eventLoop, long long id, void *cli
  * rehashing. */
 void databasesCron(void) {
     if (server.cmo_hybrid_enabled) cmoHybridDrainPending();
+    if (server.cmo_hybrid_enabled) cmoHybridCron();
     if (server.cmo_ttl_segments) cmoTtlSegCron();
     /* Expire keys by random sampling. Not required for replicas
      * as primary will synthesize DELs for us. */
@@ -1550,10 +1551,63 @@ static void sumEngineUsedMemory(scriptingEngine *engine, void *context) {
     *total_memory += mem_info.used_memory;
 }
 
+/* Clients (not replication links) that sent a query in the last 512 ms. */
+static unsigned long countActiveClients(void) {
+    listIter li;
+    listNode *ln;
+    unsigned long active = 0;
+    listRewind(server.clients, &li);
+    while ((ln = listNext(&li)) != NULL) {
+        client *c = listNodeValue(ln);
+        if (c->flag.replica || c->flag.primary) continue;
+        if (c->last_query_ms && server.mstime - c->last_query_ms <= 512) active++;
+    }
+    return active;
+}
+
+/* Seconds this replica has been disconnected from its primary, including the
+ * current outage if the link is down now. */
+static time_t replicaTotalDisconnectTime(void) {
+    time_t total = server.stat_total_disconnect_time;
+    if (server.repl_state != REPL_STATE_CONNECTED && server.repl_down_since > 0 &&
+        server.unixtime > server.repl_down_since)
+        total += server.unixtime - server.repl_down_since;
+    return total;
+}
+
+/* Off-CPU tracking. At each event loop wake we sample the monotonic clock and
+ * this thread's CPU clock. A cycle (or a command logged as slow during it) whose
+ * wall time exceeds its CPU time by OFF_CPU_THRESHOLD_NS or more spent that time
+ * off the CPU: preempted, paged in, or blocked in the kernel. */
+#define OFF_CPU_THRESHOLD_NS (10LL * 1000 * 1000)
+static long long clockNs(clockid_t id) {
+    struct timespec ts;
+    if (clock_gettime(id, &ts) != 0) return 0;
+    return (long long)ts.tv_sec * 1000000000LL + ts.tv_nsec;
+}
+
+void offCpuCycleBegin(void) {
+    if (!server.off_cpu_tracking) {
+        server.eventloop_wall_start_ns = 0;
+        return;
+    }
+    server.eventloop_wall_start_ns = clockNs(CLOCK_MONOTONIC);
+    server.eventloop_cpu_start_ns = clockNs(CLOCK_THREAD_CPUTIME_ID);
+}
+
+int offCpuCurrentCycleExceeded(void) {
+    if (!server.off_cpu_tracking || server.eventloop_wall_start_ns == 0) return 0;
+    long long wall = clockNs(CLOCK_MONOTONIC) - server.eventloop_wall_start_ns;
+    long long cpu = clockNs(CLOCK_THREAD_CPUTIME_ID) - server.eventloop_cpu_start_ns;
+    return wall - cpu >= OFF_CPU_THRESHOLD_NS;
+}
+
 /* Called from serverCron and cronUpdateMemoryStats to update cached memory metrics. */
 void cronUpdateMemoryStats(void) {
     /* Record the max memory used since the server was started. */
-    if (zmalloc_used_memory() > server.stat_peak_memory) server.stat_peak_memory = zmalloc_used_memory();
+    updatePeakMemory(zmalloc_used_memory());
+    if (server.stat_clients_type_memory[CLIENT_TYPE_SLOT_IMPORT] > server.stat_cluster_slot_import_peak)
+        server.stat_cluster_slot_import_peak = server.stat_clients_type_memory[CLIENT_TYPE_SLOT_IMPORT];
 
     run_with_period(100) {
         /* Sample the RSS and other metrics here since this is a relatively slow call.
@@ -1696,6 +1750,8 @@ long long serverCron(struct aeEventLoop *eventLoop, long long id, void *clientDa
 
     /* Handle background operations on databases. */
     databasesCron();
+    setMemberExpireCron();
+    backupCron();
     crdtCron();
     snapshotForklessCron();
     tierCron();
@@ -1948,7 +2004,7 @@ void beforeSleep(struct aeEventLoop *eventLoop) {
     trySendPollJobToIOThreads();
 
     size_t zmalloc_used = zmalloc_used_memory();
-    if (zmalloc_used > server.stat_peak_memory) server.stat_peak_memory = zmalloc_used;
+    updatePeakMemory(zmalloc_used);
 
     /* Just call a subset of vital functions in case we are re-entering
      * the event loop from processEventsWhileBlocked(). Note that in this
@@ -2126,6 +2182,12 @@ void beforeSleep(struct aeEventLoop *eventLoop) {
     durationAddSample(EL_DURATION_TYPE_CRON, server.el_cron_duration);
     latencyTraceIfNeeded(server, eventloop_cron, server.el_cron_duration);
     server.el_cron_duration = 0;
+    if (server.eventloop_processed_clients) {
+        server.stat_eventloop_cycles_with_clients_processing++;
+        server.eventloop_processed_clients = 0;
+    }
+    if (server.el_start > 0 && offCpuCurrentCycleExceeded()) server.stat_eventloop_off_cpu_events++;
+    server.eventloop_wall_start_ns = 0;
     /* Record max command count per cycle. */
     if (server.stat_numcommands > server.el_cmd_cnt_start) {
         long long el_command_cnt = server.stat_numcommands - server.el_cmd_cnt_start;
@@ -2180,6 +2242,8 @@ void afterSleep(struct aeEventLoop *eventLoop, int numevents) {
         server.el_iteration_active = (numevents > 0);
         /* Set the eventloop command count at start. */
         server.el_cmd_cnt_start = server.stat_numcommands;
+        server.eventloop_processed_clients = 0;
+        offCpuCycleBegin();
     }
 
     /* Update the time cache. Skip the (relatively expensive) daylight-saving
@@ -2336,6 +2400,8 @@ void createSharedObjects(void) {
     shared.lpush = createSharedString("LPUSH");
     shared.rpoplpush = createSharedString("RPOPLPUSH");
     shared.lmove = createSharedString("LMOVE");
+    shared.zmove = createSharedString("ZMOVE");
+    shared.lmovem = createSharedString("LMOVEM");
     shared.blmove = createSharedString("BLMOVE");
     shared.zpopmin = createSharedString("ZPOPMIN");
     shared.zpopmax = createSharedString("ZPOPMAX");
@@ -2936,6 +3002,20 @@ void resetServerStats(void) {
     server.stat_numconnections = 0;
     server.stat_expiredkeys = 0;
     server.stat_expiredfields = 0;
+    server.stat_expiredkeys_active = 0;
+    server.stat_expiredfields_active = 0;
+    server.stat_slowlog_commands_count = 0;
+    server.stat_slowlog_commands_time_ms_sum = 0;
+    server.stat_slowlog_commands_time_ms_max = 0;
+    server.stat_client_processing_events = 0;
+    server.stat_eventloop_cycles_with_clients_processing = 0;
+    server.stat_pipeline_length_sum = 0;
+    server.stat_pipeline_length_cnt = 0;
+    server.stat_eventloop_off_cpu_events = 0;
+    server.stat_slow_command_off_cpu_events = 0;
+    server.stat_cluster_incompatible_ops = 0;
+    server.stat_net_repl_uncompressed_bytes = 0;
+    server.stat_net_repl_decompressed_bytes = 0;
     server.stat_expired_keys_stale_perc = 0;
     server.stat_expired_keys_with_vola_stale_perc = 0;
     server.stat_expired_time_cap_reached_count = 0;
@@ -3050,6 +3130,8 @@ serverDb *createDatabase(int id) {
     if (clusterIsAnySlotImporting()) {
         clusterMarkImportingSlotsInDb(db);
     }
+    db->blessed = NULL;
+    db->set_member_expires = NULL;
     db->blocking_keys = dictCreate(&keylistDictType);
     db->blocking_keys_unblock_on_nokey = dictCreate(&objectKeyPointerValueDictType);
     db->ready_keys = dictCreate(&objectKeyPointerValueDictType);
@@ -3215,6 +3297,14 @@ void initServer(void) {
     /* A few stats we don't want to reset: server startup time, and peak mem. */
     server.stat_starttime = time(NULL);
     server.stat_peak_memory = 0;
+    server.stat_peak_memory_time = 0;
+    server.stat_cluster_slot_import_peak = 0;
+    server.stat_rdb_saves_consecutive_failures = 0;
+    server.stat_aof_cmd_duration = 0;
+    server.stat_master_total_sync_attempts = 0;
+    server.stat_master_current_sync_attempts = 0;
+    server.stat_total_disconnect_time = 0;
+    server.repl_link_up_since = 0;
     server.stat_current_cow_peak = 0;
     server.stat_current_cow_bytes = 0;
     server.stat_current_cow_updated = 0;
@@ -4320,6 +4410,18 @@ void call(client *c, int flags) {
             latencyTraceIfNeeded(server, command, duration);
         }
         if (server.execution_nesting == 0) {
+            /* Best-effort AOF replay estimate: time spent in commands that
+             * changed data while AOF is on, since the last rewrite or load. */
+            if (dirty && server.aof_state != AOF_OFF) server.stat_aof_cmd_duration += duration;
+            /* Standalone only: sample commands whose keys would span several
+             * hash slots, which a cluster deployment would reject. */
+            if (!server.cluster_enabled && server.cluster_compatibility_sample_ratio > 0 &&
+                (server.cluster_compatibility_sample_ratio >= 100 ||
+                 (random() % 100) < server.cluster_compatibility_sample_ratio)) {
+                int read_flags = 0;
+                clusterSlotByCommand(real_cmd, c->argv, c->argc, &read_flags);
+                if (read_flags & READ_FLAGS_CROSSSLOT) server.stat_cluster_incompatible_ops++;
+            }
             durationAddSample(EL_DURATION_TYPE_CMD, duration);
             /* Attribute command execution latency for high-priority client connections. */
             if (connIsPriority(c->conn)) {
@@ -4420,7 +4522,7 @@ void call(client *c, int flags) {
     /* Record peak memory after each command and before the eviction that runs
      * before the next command. */
     size_t zmalloc_used = zmalloc_used_memory();
-    if (zmalloc_used > server.stat_peak_memory) server.stat_peak_memory = zmalloc_used;
+    updatePeakMemory(zmalloc_used);
 
     /* Do some maintenance job and cleanup */
     afterCommand(c);
@@ -6559,6 +6661,10 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
                 "io_threads_active:%i\r\n", server.active_io_threads_num > 1,
                 "availability_zone:%s\r\n", server.availability_zone));
 
+        /* redis_mode replaces server_mode above when extended-redis-compatibility
+         * is enabled; it is a protocol identifier, so it is not added otherwise. */
+        info = sdscatfmt(info, "atomicvar_api:%s\r\n", "c11-builtin");
+
         info = sdscatfmt(info, "cmo_version:%s\r\n", CMO_VERSION);
 #ifdef CMO_BUILD_FIPS
         info = sdscat(info, "cmo_fips_build:yes\r\n");
@@ -6654,6 +6760,7 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
                 "paused_reason:%s\r\n", paused_reason,
                 "paused_actions:%s\r\n", paused_actions,
                 "paused_timeout_milliseconds:%lld\r\n", paused_timeout));
+        info = sdscatprintf(info, "active_clients:%lu\r\n", countActiveClients());
     }
 
     /* Memory */
@@ -6677,7 +6784,7 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
          * may happen that the instantaneous value is slightly bigger than
          * the peak value. This may confuse users, so we update the peak
          * if found smaller than the current memory usage. */
-        if (zmalloc_used > server.stat_peak_memory) server.stat_peak_memory = zmalloc_used;
+        updatePeakMemory(zmalloc_used);
 
         bytesToHuman(hmem, sizeof(hmem), zmalloc_used);
         bytesToHuman(peak_hmem, sizeof(peak_hmem), server.stat_peak_memory);
@@ -6757,6 +6864,21 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
                 "tiering_bytes:%lld\r\n", tierBytesOnDisk(),
                 "tiering_dead_bytes:%lld\r\n", tierDeadBytes(),
                 "lazyfreed_objects:%zu\r\n", lazyfreeGetFreedObjectsCount()));
+        /* Fields for features that are not built yet report 0. The shared and
+         * unshared client buffer fields count reply bytes that reference
+         * keyspace objects; replies are always copied here, so both are 0. */
+        info = sdscatprintf(
+            info,
+            FMTARGS(
+                "used_memory_peak_time:%lld\r\n", (long long)server.stat_peak_memory_time,
+                "used_memory_scripts_eval_lru:%lu\r\n", evalScriptsMemoryOverhead(),
+                "used_memory_hash_templates:%d\r\n", 0,
+                "mem_clients_normal_shared:%d\r\n", 0,
+                "mem_clients_normal_unshared:%d\r\n", 0,
+                "mem_replica_full_sync_buffer:%zu\r\n", server.pending_repl_data.mem,
+                "mem_cluster_slot_migration_input_buffer:%zu\r\n", mh->cluster_slot_import,
+                "mem_cluster_slot_migration_input_buffer_peak:%zu\r\n", server.stat_cluster_slot_import_peak,
+                "mem_cluster_slot_migration_output_buffer:%zu\r\n", mh->cluster_slot_export));
         freeMemoryOverheadData(mh);
     }
 
@@ -6879,6 +7001,12 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
         info = forkless_catInfo(info);
         /* Persistence disk safety telemetry */
         info = cmoDiskCatInfo(info);
+        info = sdscatprintf(
+            info,
+            FMTARGS(
+                "rdb_saves_consecutive_failures:%lld\r\n", server.stat_rdb_saves_consecutive_failures,
+                "aof_cmd_duration:%lld\r\n", server.stat_aof_cmd_duration,
+                "backup_in_progress:%d\r\n", backupInProgress()));
     }
 
     /* Stats */
@@ -6963,6 +7091,32 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
                 "eventloop_priority_cycles:%llu\r\n", server.duration_stats[EL_DURATION_TYPE_PRIORITY_EL].cnt,
                 "eventloop_priority_duration_sum:%llu\r\n", server.duration_stats[EL_DURATION_TYPE_PRIORITY_EL].sum,
                 "eventloop_priority_duration_cmd_sum:%llu\r\n", server.duration_stats[EL_DURATION_TYPE_PRIORITY_CMD].sum));
+        double avg_pipeline = server.stat_pipeline_length_cnt
+                                  ? (double)server.stat_pipeline_length_sum / server.stat_pipeline_length_cnt
+                                  : 0;
+        info = sdscatprintf(
+            info,
+            FMTARGS(
+                "expired_keys_active:%lld\r\n", server.stat_expiredkeys_active,
+                "expired_subkeys:%lld\r\n", server.stat_expiredfields,
+                "expired_subkeys_active:%lld\r\n", server.stat_expiredfields_active,
+                "slowlog_commands_count:%lld\r\n", server.stat_slowlog_commands_count,
+                "slowlog_commands_time_ms_sum:%lld\r\n", server.stat_slowlog_commands_time_ms_sum,
+                "slowlog_commands_time_ms_max:%lld\r\n", server.stat_slowlog_commands_time_ms_max,
+                "total_client_processing_events:%lld\r\n", server.stat_client_processing_events,
+                "eventloop_cycles_with_clients_processing:%lld\r\n", server.stat_eventloop_cycles_with_clients_processing,
+                "avg_pipeline_length:%.2f\r\n", avg_pipeline,
+                "avg_pipeline_length_sum:%lld\r\n", server.stat_pipeline_length_sum,
+                "avg_pipeline_length_cnt:%lld\r\n", server.stat_pipeline_length_cnt,
+                "eventloop_off_cpu_events:%lld\r\n", server.stat_eventloop_off_cpu_events,
+                "slow_command_off_cpu_events:%lld\r\n", server.stat_slow_command_off_cpu_events,
+                "total_net_repl_uncompressed_bytes:%lld\r\n", server.stat_net_repl_uncompressed_bytes,
+                "total_net_repl_decompressed_bytes:%lld\r\n", server.stat_net_repl_decompressed_bytes,
+                "blessed_keys:%llu\r\n", blessTotalKeys(),
+                "hash_templates:%d\r\n", 0,
+                "hash_template_keys:%d\r\n", 0));
+        if (server.cluster_compatibility_sample_ratio > 0)
+            info = sdscatprintf(info, "cluster_incompatible_ops:%lld\r\n", server.stat_cluster_incompatible_ops);
         info = genValkeyInfoStringACLStats(info);
     }
 
@@ -6998,6 +7152,20 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
                     "slave_repl_offset:%lld\r\n", replica_repl_offset,
                     "replicas_repl_buffer_size:%zu\r\n", server.pending_repl_data.len,
                     "replicas_repl_buffer_peak:%zu\r\n", server.pending_repl_data.peak));
+
+            info = sdscatprintf(
+                info,
+                FMTARGS(
+                    "master_current_sync_attempts:%lld\r\n", server.stat_master_current_sync_attempts,
+                    "master_total_sync_attempts:%lld\r\n", server.stat_master_total_sync_attempts,
+                    "total_disconnect_time_sec:%lld\r\n", (long long)replicaTotalDisconnectTime(),
+                    "replica_full_sync_buffer_size:%zu\r\n", server.pending_repl_data.len,
+                    "replica_full_sync_buffer_peak:%zu\r\n", server.pending_repl_data.peak));
+            if (server.repl_state == REPL_STATE_CONNECTED && server.repl_link_up_since)
+                info = sdscatprintf(info, "master_link_up_since_seconds:%lld\r\n",
+                                    (long long)(server.unixtime - server.repl_link_up_since));
+            if (server.primary)
+                info = sdscatprintf(info, "master_client_io_thread:%d\r\n", (int)server.primary->cur_tid);
 
             if (server.repl_state == REPL_STATE_TRANSFER) {
                 off_t repl_transfer_size_stat;
@@ -7279,6 +7447,16 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
                 "io_threaded_writes_pending:%lld\r\n", server.stat_io_writes_pending));
 
         info = forkless_catDebugInfo(info);
+        /* Lua shares the main allocator arena, so only the bytes the Lua VM
+         * reports are known; page-level figures are not tracked (0). */
+        long long lua_allocated = evalMemory();
+        info = sdscatprintf(
+            info,
+            FMTARGS(
+                "allocator_allocated_lua:%lld\r\n", lua_allocated,
+                "allocator_active_lua:%d\r\n", 0,
+                "allocator_resident_lua:%d\r\n", 0,
+                "allocator_frag_bytes_lua:%d\r\n", 0));
         info = throttleRepl_sdscatInfoDebugMetrics(info);
     }
 
@@ -7737,6 +7915,10 @@ int checkForSentinelMode(int argc, char **argv, char *exec_name) {
 void loadDataFromDisk(void) {
     ustime_t start = ustime();
     int loaded = 0;
+    if (server.preload_file) {
+        if (backupPreload() != C_OK) exit(1);
+        return;
+    }
     if (server.aof_state == AOF_ON) {
         int ret = loadAppendOnlyFiles(server.aof_manifest);
         if (ret == AOF_FAILED || ret == AOF_OPEN_ERR) exit(1);
@@ -8383,6 +8565,12 @@ int parseExtendedCommandArgumentsOrReply(client *c, int command_type, int start_
                    !(*flags & ARGS_SET_CONDITIONAL) && (command_type == COMMAND_SET || command_type == COMMAND_DELEX))
         {
             *flags |= ARGS_SET_IFNE;
+            *compare_val = next;
+            j++;
+        } else if (next && !(*flags & ARGS_SET_CONDITIONAL) &&
+                   (command_type == COMMAND_SET || command_type == COMMAND_DELEX) &&
+                   (!strcasecmp(opt, "ifdeq") || !strcasecmp(opt, "ifdne"))) {
+            *flags |= (opt[3] == 'e' || opt[3] == 'E') ? ARGS_SET_IFDEQ : ARGS_SET_IFDNE;
             *compare_val = next;
             j++;
         } else if ((opt[0] == 'g' || opt[0] == 'G') &&

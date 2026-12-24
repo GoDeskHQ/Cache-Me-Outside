@@ -1,0 +1,50 @@
+{
+    "MIGRATION": {
+        "summary": "Shows and cancels slot migration tasks.",
+        "complexity": "O(N) where N is the number of migration tasks.",
+        "group": "cluster",
+        "since": "9.2.0",
+        "arity": -3,
+        "container": "CLUSTER",
+        "function": "clusterCommand",
+        "command_flags": [
+            "ADMIN",
+            "STALE",
+            "NO_ASYNC_LOADING"
+        ],
+        "acl_categories": [
+            "ADMIN",
+            "DANGEROUS",
+            "SLOW"
+        ],
+        "arguments": [
+            {
+                "name": "action",
+                "type": "oneof",
+                "arguments": [
+                    {
+                        "name": "import",
+                        "type": "pure-token",
+                        "token": "IMPORT"
+                    },
+                    {
+                        "name": "cancel",
+                        "type": "pure-token",
+                        "token": "CANCEL"
+                    },
+                    {
+                        "name": "status",
+                        "type": "pure-token",
+                        "token": "STATUS"
+                    }
+                ]
+            },
+            {
+                "name": "arg",
+                "type": "string",
+                "optional": true,
+                "multiple": true
+            }
+        ]
+    }
+}

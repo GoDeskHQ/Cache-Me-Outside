@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: BSD-3-Clause
  */
 
-/* Hybrid DRAM + flash storage for large string values.
+/* Hybrid DRAM + flash storage for large string values and cold collections.
  *
  * Small values stay in the keyspace. A string at least cmo-hybrid-min-value
  * bytes is copied into an append-only flash log and, once nothing else holds
@@ -17,12 +17,25 @@
  *
  * Spill runs only when the database object has refcount 1. SET keeps that
  * object in the client's argv until the command has been propagated, so the
- * replica and the AOF see the original value. */
+ * replica and the AOF see the original value.
+ *
+ * Collections (hash, list, set, sorted set, stream) are admitted when they are
+ * cold: a cron pass samples keys and spills those idle for at least
+ * cmo-hybrid-cold-seconds whose serialized form is at least
+ * cmo-hybrid-min-value bytes. The value is stored in RDB object encoding and
+ * the keyspace holds a 13-byte locator (magic, dbid, object type) so type
+ * filters work without reading flash. Lookup promotes it back. RDB, AOF
+ * rewrite and SCAN TYPE see the real object. Hashes with field TTLs and module
+ * types are never spilled.
+ *
+ * Log compaction runs from cron when dead bytes pass cmo-hybrid-compact-ratio
+ * percent of the file, instead of only when the log is full. */
 
 #include "server.h"
 
 #include "bgiteration.h"
 #include "cmo_hybrid.h"
+#include "rdb_forkless.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -36,6 +49,8 @@
 #define CMO_LOCATOR "CMOHYBL1"
 #define CMO_LOCATOR_LEN 12 /* 8 byte magic + native dbid */
 #define CMO_REC_HDR 24
+#define CMO_OLOCATOR "CMOHYBO1"
+#define CMO_OLOCATOR_LEN 13 /* 8 byte magic + native dbid + object type */
 
 #define ENT_EMPTY 0
 #define ENT_LIVE 1
@@ -82,6 +97,9 @@ static uint64_t StatSpills = 0;
 static uint64_t StatPromotions = 0;
 static uint64_t StatSkippedFull = 0;
 static uint64_t StatReadErrors = 0;
+static uint64_t StatObjSpills = 0;
+static uint64_t StatObjPromotions = 0;
+static uint64_t StatCronCompactions = 0;
 
 static uint64_t align8(uint64_t n) {
     return (n + 7u) & ~7u;
@@ -494,6 +512,14 @@ uint64_t cmoHybridStoreCompactions(const cmoHybridStore *st) {
     return st ? st->compactions : 0;
 }
 
+/* Compact when dead bytes reach `ratio` percent of the file (and at least
+ * 1 MiB is dead). Returns 1 if a compaction ran. */
+int cmoHybridStoreCompactIfNeeded(cmoHybridStore *st, int ratio) {
+    if (!st || ratio <= 0 || st->dead_bytes < (1u << 20)) return 0;
+    if (st->dead_bytes * 100 < (uint64_t)ratio * st->write_off) return 0;
+    return compact_store(st) == 0;
+}
+
 /* --- server integration -------------------------------------------------- */
 
 static int locator_dbid(const robj *obj, uint32_t *dbid) {
@@ -509,6 +535,65 @@ static int locator_dbid(const robj *obj, uint32_t *dbid) {
 static int looks_like_locator(const robj *obj) {
     uint32_t dbid;
     return locator_dbid(obj, &dbid);
+}
+
+/* Object locator: returns the stored OBJ_* type, or -1. */
+static int olocator_info(const robj *obj, uint32_t *dbid) {
+    sds v;
+    if (!obj || objectGetType(obj) != OBJ_STRING || !obj->hasembkey) return -1;
+    if (!sdsEncodedObject(obj)) return -1;
+    v = objectGetVal(obj);
+    if (sdslen(v) != CMO_OLOCATOR_LEN || memcmp(v, CMO_OLOCATOR, 8) != 0) return -1;
+    memcpy(dbid, v + 8, sizeof(*dbid));
+    return (unsigned char)v[12];
+}
+
+static int olocator_in_store(const robj *obj, uint32_t *dbid) {
+    int t;
+    sds key;
+    int found, slot;
+    if (!Store || !server.cmo_hybrid_enabled) return -1;
+    t = olocator_info(obj, dbid);
+    if (t < 0 || (int)*dbid >= server.dbnum) return -1;
+    key = objectGetKey(obj);
+    slot = find_slot(Store, key_hash((int)*dbid, key, sdslen(key)), (int)*dbid, key, sdslen(key), &found);
+    return found && slot >= 0 ? t : -1;
+}
+
+int cmoHybridIsSpilledObject(const robj *obj) {
+    uint32_t dbid;
+    return olocator_in_store(obj, &dbid) >= 0;
+}
+
+/* OBJ_* type of a spilled collection, or -1 for anything else. */
+int cmoHybridSpilledType(const robj *obj) {
+    uint32_t dbid;
+    return olocator_in_store(obj, &dbid);
+}
+
+/* Rebuild a spilled collection (new object, refcount 1, no embedded key). */
+robj *cmoHybridMaterializeObject(const robj *obj) {
+    uint32_t dbid;
+    char *buf = NULL;
+    size_t len = 0;
+    sds key;
+    rio r;
+    int type, err = 0;
+    robj *o;
+    if (olocator_in_store(obj, &dbid) < 0) return NULL;
+    key = objectGetKey(obj);
+    if (cmoHybridStoreGet(Store, (int)dbid, key, sdslen(key), &buf, &len) != 0) {
+        StatReadErrors++;
+        return NULL;
+    }
+    sds payload = sdsnewlen(buf, len);
+    zfree(buf);
+    rioInitWithBuffer(&r, payload);
+    type = rdbLoadObjectType(&r);
+    o = type == -1 ? NULL : rdbLoadObject(type, &r, key, (int)dbid, &err, RDBFLAGS_NONE, 0);
+    sdsfree(payload);
+    if (!o) StatReadErrors++;
+    return o;
 }
 
 int cmoHybridIsSpilled(const robj *obj) {
@@ -579,6 +664,18 @@ robj *cmoHybridPromote(serverDb *db, robj *key, robj *val) {
     sds real;
     robj *neu, *installed;
     UNUSED(key);
+    if (cmoHybridIsSpilledObject(val)) {
+        neu = cmoHybridMaterializeObject(val);
+        if (!neu) return val;
+        installed = swap_value(db, val, neu);
+        if (!installed) {
+            decrRefCount(neu);
+            return val;
+        }
+        cmoHybridStoreDel(Store, db->id, objectGetKey(installed), sdslen(objectGetKey(installed)));
+        StatObjPromotions++;
+        return installed;
+    }
     if (!cmoHybridIsSpilled(val)) return val;
     real = cmoHybridMaterialize(val);
     if (!real) return val;
@@ -674,6 +771,77 @@ static int try_spill(cmoPend *p) {
     return 1;
 }
 
+/* Spill one cold collection. Returns 1 if it was spilled. */
+static int try_spill_object(serverDb *db, robj *val) {
+    int type = objectGetType(val);
+    sds key = objectGetKey(val);
+    robj keyobj, *neu, *installed;
+    rio r;
+    int rdbtype;
+    if (type != OBJ_HASH && type != OBJ_LIST && type != OBJ_SET && type != OBJ_ZSET && type != OBJ_STREAM) return 0;
+    if (objectGetRefcount(val) != 1) return 0;
+    if (type == OBJ_HASH && hashTypeHasVolatileFields(val)) return 0;
+    if (server.maxmemory_policy & MAXMEMORY_FLAG_LFU) {
+        if (objectGetLFUFrequency(val) > 0) return 0;
+    } else if (objectGetLRUIdleSecs(val) < (uint32_t)server.cmo_hybrid_cold_seconds) {
+        return 0;
+    }
+    rdbtype = rdbGetObjectType(val, RDB_VERSION);
+    if (rdbtype == -1) return 0;
+    initStaticStringObject(keyobj, key);
+    rioInitWithBuffer(&r, sdsempty());
+    if (rdbSaveType(&r, rdbtype) == -1 || rdbSaveObject(&r, val, &keyobj, db->id, rdbtype) == -1) {
+        sdsfree(r.io.buffer.ptr);
+        return 0;
+    }
+    sds payload = r.io.buffer.ptr;
+    if (sdslen(payload) < server.cmo_hybrid_min_value) {
+        sdsfree(payload);
+        return 0;
+    }
+    if (cmoHybridStorePut(Store, db->id, key, sdslen(key), payload, sdslen(payload)) != 0) {
+        sdsfree(payload);
+        StatSkippedFull++;
+        return 0;
+    }
+    sdsfree(payload);
+    {
+        char loc[CMO_OLOCATOR_LEN];
+        uint32_t dbid = (uint32_t)db->id;
+        memcpy(loc, CMO_OLOCATOR, 8);
+        memcpy(loc + 8, &dbid, sizeof(dbid));
+        loc[12] = (char)type;
+        neu = createStringObject(loc, CMO_OLOCATOR_LEN);
+    }
+    installed = swap_value(db, val, neu);
+    if (!installed) {
+        decrRefCount(neu);
+        cmoHybridStoreDel(Store, db->id, key, sdslen(key));
+        return 0;
+    }
+    StatObjSpills++;
+    return 1;
+}
+
+/* Cron: sample keys, spill cold collections, compact the log when needed. */
+void cmoHybridCron(void) {
+    if (!server.cmo_hybrid_enabled || !Store || server.loading) return;
+    if (cmoHybridStoreCompactIfNeeded(Store, server.cmo_hybrid_compact_ratio)) StatCronCompactions++;
+    if (server.cmo_hybrid_cold_seconds <= 0) return;
+    /* A fork child or a forkless snapshot iterates the keyspace; leave it alone. */
+    if (hasActiveChildProcess() || snapshotForklessInProgress()) return;
+    for (int j = 0; j < server.dbnum; j++) {
+        serverDb *db = server.db[j];
+        if (!db || kvstoreSize(db->keys) == 0) continue;
+        for (int i = 0; i < 16; i++) {
+            int didx = kvstoreGetFairRandomHashtableIndex(db->keys);
+            void *entry;
+            if (!kvstoreHashtableFairRandomEntry(db->keys, didx, &entry)) break;
+            try_spill_object(db, (robj *)entry);
+        }
+    }
+}
+
 void cmoHybridDrainPending(void) {
     cmoPend **pp;
     cmoPend *tail;
@@ -749,12 +917,18 @@ sds cmoHybridCatInfo(sds info) {
                         "cmo_hybrid_spill_skipped_full:%llu\r\n"
                         "cmo_hybrid_read_errors:%llu\r\n"
                         "cmo_hybrid_compactions:%llu\r\n"
-                        "cmo_hybrid_min_value:%zu\r\n",
+                        "cmo_hybrid_min_value:%zu\r\n"
+                        "cmo_hybrid_object_spills:%llu\r\n"
+                        "cmo_hybrid_object_promotions:%llu\r\n"
+                        "cmo_hybrid_cron_compactions:%llu\r\n"
+                        "cmo_hybrid_cold_seconds:%lld\r\n",
                         server.cmo_hybrid_enabled, cmoHybridStoreLiveKeys(Store),
                         (unsigned long long)cmoHybridStoreLiveBytes(Store),
                         (unsigned long long)cmoHybridStoreFileBytes(Store), (unsigned long long)StatSpills,
                         (unsigned long long)StatPromotions, (unsigned long long)StatSkippedFull,
                         (unsigned long long)StatReadErrors, (unsigned long long)cmoHybridStoreCompactions(Store),
-                        server.cmo_hybrid_min_value);
+                        server.cmo_hybrid_min_value, (unsigned long long)StatObjSpills,
+                        (unsigned long long)StatObjPromotions, (unsigned long long)StatCronCompactions,
+                        server.cmo_hybrid_cold_seconds);
     return info;
 }

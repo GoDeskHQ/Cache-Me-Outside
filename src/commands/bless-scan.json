@@ -1,0 +1,50 @@
+{
+    "SCAN": {
+        "summary": "Iterates the protected keys of the current database.",
+        "complexity": "O(1) for every call. O(N) for a complete iteration, N being the number of protected keys.",
+        "group": "generic",
+        "since": "9.2.0",
+        "arity": -4,
+        "container": "BLESS",
+        "function": "blessCommand",
+        "acl_categories": [
+            "KEYSPACE",
+            "SLOW"
+        ],
+        "reply_schema": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": [
+                {
+                    "description": "Cursor",
+                    "type": "string"
+                },
+                {
+                    "description": "Keys",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                }
+            ]
+        },
+        "arguments": [
+            {
+                "name": "cursor",
+                "type": "integer"
+            },
+            {
+                "name": "no-evict",
+                "type": "pure-token",
+                "token": "NO-EVICT"
+            },
+            {
+                "name": "count",
+                "type": "integer",
+                "token": "COUNT",
+                "optional": true
+            }
+        ]
+    }
+}

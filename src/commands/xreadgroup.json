@@ -61,6 +61,12 @@
                 "optional": true
             },
             {
+                "name": "maxcount",
+                "type": "integer",
+                "token": "MAXCOUNT",
+                "optional": true
+            },
+            {
                 "token": "BLOCK",
                 "name": "milliseconds",
                 "type": "integer",
@@ -132,6 +138,12 @@
                     }
                 }
             ]
-        }
+        },
+        "history": [
+            [
+                "9.2.0",
+                "Added the `MAXCOUNT` option."
+            ]
+        ]
     }
 }

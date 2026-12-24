@@ -1,0 +1,51 @@
+{
+    "GET": {
+        "summary": "Returns the protection flags of a key.",
+        "complexity": "O(1)",
+        "group": "generic",
+        "since": "9.2.0",
+        "arity": 3,
+        "container": "BLESS",
+        "function": "blessCommand",
+        "command_flags": [
+            "FAST"
+        ],
+        "acl_categories": [
+            "KEYSPACE",
+            "FAST"
+        ],
+        "key_specs": [
+            {
+                "flags": [
+                    "RO"
+                ],
+                "begin_search": {
+                    "index": {
+                        "pos": 2
+                    }
+                },
+                "find_keys": {
+                    "range": {
+                        "lastkey": 0,
+                        "step": 1,
+                        "limit": 0
+                    }
+                }
+            }
+        ],
+        "reply_schema": {
+            "description": "Active flags.",
+            "type": "array",
+            "items": {
+                "type": "string"
+            }
+        },
+        "arguments": [
+            {
+                "name": "key",
+                "type": "key",
+                "key_spec_index": 0
+            }
+        ]
+    }
+}

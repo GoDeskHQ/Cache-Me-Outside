@@ -1,0 +1,29 @@
+{
+  "description": "Management API surface every Cache Me Outside SDK implements. Used by sdk/test_api_surface.py to check the Python, Node and Go SDKs, and as the checklist for new SDKs (Java, .NET, Rust, PHP, Ruby).",
+  "auth": "Authorization: Bearer <token>",
+  "errors": "Non-2xx responses carry {\"error\": \"...\"}; SDKs raise an error with the HTTP status and that message.",
+  "operations": [
+    {"id": "instances", "method": "GET", "path": "/api/instances", "returns": "instances[]"},
+    {"id": "create_instance", "method": "POST", "path": "/api/instances", "body": ["name", "memory_mb?"]},
+    {"id": "connect", "method": "GET", "path": "/api/instances/{id}/connect", "query": ["user?"]},
+    {"id": "request_snapshot", "method": "POST", "path": "/api/instances/{id}/snapshots"},
+    {"id": "snapshots", "method": "GET", "path": "/api/instances/{id}/snapshots", "returns": "snapshots[]"},
+    {"id": "create_bank", "method": "POST", "path": "/api/memory/banks", "body": ["name", "retention_days"]},
+    {"id": "remember", "method": "POST", "path": "/api/memory/banks/{bank}/memories", "body": ["kind", "content", "key?", "tags?", "session?", "ttl_seconds?", "if_match?"]},
+    {"id": "recall", "method": "GET", "path": "/api/memory/banks/{bank}/memories", "query": ["q?", "kind?", "tag?", "session?", "as_of?", "limit?"], "returns": "memories[]"},
+    {"id": "brief", "method": "GET", "path": "/api/memory/banks/{bank}/brief", "query": ["session?"]},
+    {"id": "forget", "method": "DELETE", "path": "/api/memory/banks/{bank}/memories/{id}"},
+    {"id": "checkpoint", "method": "POST", "path": "/api/memory/banks/{bank}/checkpoints", "body": ["name"], "returns": "id"},
+    {"id": "restore", "method": "POST", "path": "/api/memory/banks/{bank}/checkpoints/{cid}/restore"}
+  ],
+  "naming": {
+    "python": "snake_case (the id)",
+    "node": "camelCase",
+    "go": "PascalCase",
+    "java": "camelCase",
+    "dotnet": "PascalCase + Async suffix",
+    "rust": "snake_case",
+    "php": "camelCase",
+    "ruby": "snake_case"
+  }
+}

@@ -734,6 +734,11 @@ static SSL_CTX *createSSLContext(serverTLSContextConfig *ctx_config, int protoco
     }
 #endif
 
+    if (ctx_config->groups && !SSL_CTX_set1_groups_list(ctx, ctx_config->groups)) {
+        serverLog(LL_WARNING, "Failed to configure groups: %s", ctx_config->groups);
+        goto error;
+    }
+
     /* Loading the alternate certificate moved the current certificate to its slot,
      * and outgoing TLS 1.2 connections pick their client certificate from there.
      * Leave it on the lowest slot, which is where it sat before dual certificates. */
@@ -1803,6 +1808,22 @@ static int connTLSConnect(connection *conn_,
     /* Check whether addr is an IP address, if not, use the value for Server Name Indication */
     if (inet_pton(AF_INET, addr, addr_buf) != 1 && inet_pton(AF_INET6, addr, addr_buf) != 1) {
         SSL_set_tlsext_host_name(conn->ssl, addr);
+    }
+
+    /* tls-expected-peer-name: the peer certificate must match one of these DNS
+     * names (a leading dot matches any subdomain). Applies to every outgoing
+     * server-to-server connection: replication, cluster bus and MIGRATE. */
+    if (server.tls_expected_peer_name && server.tls_expected_peer_name[0] != '\0') {
+        int count = 0, added = 0;
+        sds *names = sdssplitlen(server.tls_expected_peer_name, strlen(server.tls_expected_peer_name), " ", 1, &count);
+        for (int i = 0; i < count; i++) {
+            if (sdslen(names[i]) == 0) continue;
+            int ok = added ? SSL_add1_host(conn->ssl, names[i]) : SSL_set1_host(conn->ssl, names[i]);
+            if (ok == 1) added++;
+        }
+        sdsfreesplitres(names, count);
+        if (added == 0) return C_ERR;
+        SSL_set_verify(conn->ssl, SSL_VERIFY_PEER, NULL);
     }
 
     /* Initiate Socket connection first */

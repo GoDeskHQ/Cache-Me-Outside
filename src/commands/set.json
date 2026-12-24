@@ -31,6 +31,10 @@
             [
                 "9.2.0",
                 "Added the `IFNE` option."
+            ],
+            [
+                "9.2.0",
+                "Added the `IFDEQ` and `IFDNE` digest conditions."
             ]
         ],
         "command_flags": [
@@ -125,6 +129,16 @@
                         "token": "IFNE",
                         "since": "9.2.0",
                         "summary": "Sets the key's value only if the current value does not match the specified comparison value."
+                    },
+                    {
+                        "name": "digest",
+                        "type": "string",
+                        "token": "IFDEQ"
+                    },
+                    {
+                        "name": "digest-not-equal",
+                        "type": "string",
+                        "token": "IFDNE"
                     }
                 ]
             },

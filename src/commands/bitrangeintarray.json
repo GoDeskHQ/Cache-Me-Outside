@@ -1,0 +1,90 @@
+{
+    "BITRANGEINTARRAY": {
+        "summary": "Returns the offsets of set (or, with ZEROS, clear) bits in a range of a bitmap.",
+        "complexity": "O(N + M) where N is the number of bytes in the range and M the number of offsets returned.",
+        "group": "bitmap",
+        "since": "9.2.0",
+        "arity": -4,
+        "function": "bitrangeintarrayCommand",
+        "command_flags": [
+            "READONLY"
+        ],
+        "acl_categories": [
+            "BITMAP",
+            "READ",
+            "SLOW"
+        ],
+        "key_specs": [
+            {
+                "flags": [
+                    "RO",
+                    "ACCESS"
+                ],
+                "begin_search": {
+                    "index": {
+                        "pos": 1
+                    }
+                },
+                "find_keys": {
+                    "range": {
+                        "lastkey": 0,
+                        "step": 1,
+                        "limit": 0
+                    }
+                }
+            }
+        ],
+        "reply_schema": {
+            "description": "Bit offsets in ascending order.",
+            "type": "array",
+            "items": {
+                "type": "integer",
+                "minimum": 0
+            }
+        },
+        "arguments": [
+            {
+                "name": "key",
+                "type": "key",
+                "key_spec_index": 0
+            },
+            {
+                "name": "start",
+                "type": "integer"
+            },
+            {
+                "name": "end",
+                "type": "integer"
+            },
+            {
+                "name": "unit",
+                "type": "oneof",
+                "optional": true,
+                "arguments": [
+                    {
+                        "name": "byte",
+                        "type": "pure-token",
+                        "token": "BYTE"
+                    },
+                    {
+                        "name": "bit",
+                        "type": "pure-token",
+                        "token": "BIT"
+                    }
+                ]
+            },
+            {
+                "name": "count",
+                "type": "integer",
+                "token": "LIMIT",
+                "optional": true
+            },
+            {
+                "name": "zeros",
+                "type": "pure-token",
+                "token": "ZEROS",
+                "optional": true
+            }
+        ]
+    }
+}

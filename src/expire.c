@@ -74,6 +74,7 @@ int activeExpireCycleTryExpire(serverDb *db, robj *val, mstime_t now, int didx) 
         deleteExpiredKeyAndPropagateWithDictIndex(db, keyobj, didx);
         decrRefCount(keyobj);
         server.dirty++;
+        server.stat_expiredkeys_active++;
         exitExecutionUnit();
         return 1;
     } else {
@@ -178,6 +179,7 @@ void fieldExpireScanCallback(void *privdata, void *volaKey, int didx) {
     mstime_t now = server.mstime;
     size_t expired_fields = dbReclaimExpiredFields(o, data->db, now, data->max_entries, didx);
     if (expired_fields) {
+        server.stat_expiredfields_active += expired_fields;
         data->has_more_expired_entries = (expired_fields == data->max_entries);
         data->expired++;
     }

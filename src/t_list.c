@@ -483,6 +483,9 @@ void pushGenericCommand(client *c, int where, int xx) {
     }
 
     signalModifiedKey(c, c->db, c->argv[1]);
+    /* Wake BLMOVEM ... EXACTLY waiters that need the list to grow (a no-op
+     * when nobody is blocked on this key). */
+    signalKeyAsReady(c->db, c->argv[1], OBJ_LIST);
     char *event = (where == LIST_HEAD) ? "lpush" : "rpush";
     notifyKeyspaceEvent(NOTIFY_LIST, event, c->argv[1], c->db->id);
 
@@ -1078,6 +1081,7 @@ void lmoveHandlePush(client *c, robj *dstkey, robj *dstobj, robj *value, int whe
     listTypeTryConversionAppend(dstobj, &value, 0, 0, NULL, NULL);
     listTypePush(dstobj, value, where);
     signalModifiedKey(c, c->db, dstkey);
+    signalKeyAsReady(c->db, dstkey, OBJ_LIST);
     notifyKeyspaceEvent(NOTIFY_LIST, where == LIST_HEAD ? "lpush" : "rpush", dstkey, c->db->id);
     /* Always send the pushed value to the client. */
     addReplyBulk(c, value);
@@ -1329,4 +1333,159 @@ void lmpopCommand(client *c) {
 /* BLMPOP timeout numkeys <key> [<key> ...] (LEFT|RIGHT) [COUNT count] */
 void blmpopCommand(client *c) {
     lmpopGenericCommand(c, 2, 1);
+}
+
+/*-----------------------------------------------------------------------------
+ * LMOVEM / BLMOVEM: move several elements between lists in one step.
+ *
+ * LMOVEM source destination <LEFT|RIGHT> <LEFT|RIGHT> [<COUNT n | EXACTLY n> <OBO | BULK>]
+ *
+ * OBO pushes the popped elements one at a time, so the first popped ends up
+ * deepest at the destination end. BULK inserts them as one block in their
+ * source order. The reply lists the moved elements as they now sit in the
+ * destination, head to tail.
+ *----------------------------------------------------------------------------*/
+
+#define LMOVEM_COUNT 0
+#define LMOVEM_EXACTLY 1
+
+typedef struct {
+    int wherefrom, whereto;
+    int mode;  /* LMOVEM_COUNT or LMOVEM_EXACTLY */
+    long n;    /* how many */
+    int bulk;  /* 1 = BULK, 0 = OBO */
+    int extra; /* index of the first optional argument */
+} lmovemArgs;
+
+/* Parse from argv[first] on: [<COUNT n | EXACTLY n> <OBO | BULK>]. */
+static int lmovemParseArgs(client *c, int first, lmovemArgs *a) {
+    a->mode = LMOVEM_COUNT;
+    a->n = 1;
+    a->bulk = 0;
+    a->extra = first;
+    if (getListPositionFromObjectOrReply(c, c->argv[3], &a->wherefrom) != C_OK) return C_ERR;
+    if (getListPositionFromObjectOrReply(c, c->argv[4], &a->whereto) != C_OK) return C_ERR;
+    if (c->argc == first) return C_OK;
+    if (c->argc != first + 3) {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return C_ERR;
+    }
+    char *sel = objectGetVal(c->argv[first]);
+    char *ord = objectGetVal(c->argv[first + 2]);
+    if (!strcasecmp(sel, "COUNT")) {
+        a->mode = LMOVEM_COUNT;
+    } else if (!strcasecmp(sel, "EXACTLY")) {
+        a->mode = LMOVEM_EXACTLY;
+    } else {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return C_ERR;
+    }
+    if (getRangeLongFromObjectOrReply(c, c->argv[first + 1], 1, LONG_MAX, &a->n, "count should be greater than 0") !=
+        C_OK)
+        return C_ERR;
+    if (!strcasecmp(ord, "OBO")) {
+        a->bulk = 0;
+    } else if (!strcasecmp(ord, "BULK")) {
+        a->bulk = 1;
+    } else {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return C_ERR;
+    }
+    return C_OK;
+}
+
+/* Number of elements the request would move from a list of length len,
+ * or 0 when it cannot be served now. */
+static long lmovemWanted(lmovemArgs *a, unsigned long len) {
+    if (a->mode == LMOVEM_EXACTLY) return len >= (unsigned long)a->n ? a->n : 0;
+    return len == 0 ? 0 : (long)((unsigned long)a->n < len ? (unsigned long)a->n : len);
+}
+
+/* Move k elements; sobj holds at least k. dobj may be NULL (or == sobj). */
+static void lmovemApply(client *c, robj *sobj, robj *dobj, lmovemArgs *a, long k) {
+    robj **popped = zmalloc(sizeof(robj *) * k);
+    robj **seq = zmalloc(sizeof(robj *) * k);
+    for (long i = 0; i < k; i++) popped[i] = listTypePop(sobj, a->wherefrom);
+
+    /* Order in which elements are pushed to the destination end. */
+    for (long i = 0; i < k; i++) {
+        if (!a->bulk) {
+            seq[i] = popped[i];
+        } else {
+            /* The block in source order (head to tail). */
+            robj *blk = (a->wherefrom == LIST_HEAD) ? popped[i] : popped[k - 1 - i];
+            /* Pushing to the head inserts the block last-first. */
+            if (a->whereto == LIST_HEAD)
+                seq[k - 1 - i] = blk;
+            else
+                seq[i] = blk;
+        }
+    }
+
+    if (!dobj) {
+        dobj = createListListpackObject();
+        dbAdd(c->db, c->argv[2], &dobj);
+    }
+    listTypeTryConversionAppend(dobj, seq, 0, k - 1, NULL, NULL);
+    for (long i = 0; i < k; i++) listTypePush(dobj, seq[i], a->whereto);
+
+    addReplyArrayLen(c, k);
+    for (long i = 0; i < k; i++) addReplyBulk(c, a->whereto == LIST_TAIL ? seq[i] : seq[k - 1 - i]);
+
+    signalModifiedKey(c, c->db, c->argv[2]);
+    signalKeyAsReady(c->db, c->argv[2], OBJ_LIST);
+    notifyKeyspaceEvent(NOTIFY_LIST, a->whereto == LIST_HEAD ? "lpush" : "rpush", c->argv[2], c->db->id);
+    listElementsRemoved(c, c->argv[1], a->wherefrom, sobj, k, NULL);
+
+    for (long i = 0; i < k; i++) decrRefCount(popped[i]);
+    zfree(popped);
+    zfree(seq);
+}
+
+/* Shared body. Returns 1 when the request was served (reply sent), 0 when
+ * the source cannot satisfy it now. */
+static int lmovemGeneric(client *c, lmovemArgs *a) {
+    robj *sobj = lookupKeyWrite(c->db, c->argv[1]);
+    if (checkType(c, sobj, OBJ_LIST)) return 1;
+    long k = sobj ? lmovemWanted(a, listTypeLength(sobj)) : 0;
+    if (k == 0) return 0;
+    robj *dobj = lookupKeyWrite(c->db, c->argv[2]);
+    if (checkType(c, dobj, OBJ_LIST)) return 1;
+    lmovemApply(c, sobj, dobj, a, k);
+    return 1;
+}
+
+void lmovemCommand(client *c) {
+    lmovemArgs a;
+    if (lmovemParseArgs(c, 5, &a) != C_OK) return;
+    if (lmovemGeneric(c, &a)) return;
+    if (a.mode == LMOVEM_EXACTLY)
+        addReplyNullArray(c);
+    else
+        addReply(c, shared.emptyarray);
+}
+
+/* BLMOVEM source destination <LEFT|RIGHT> <LEFT|RIGHT> timeout [<COUNT n | EXACTLY n> <OBO | BULK>] */
+void blmovemCommand(client *c) {
+    lmovemArgs a;
+    mstime_t timeout;
+    if (getTimeoutFromObjectOrReply(c, c->argv[5], &timeout, UNIT_SECONDS) != C_OK) return;
+    if (lmovemParseArgs(c, 6, &a) != C_OK) return;
+    if (lmovemGeneric(c, &a)) {
+        /* Served: replicate as LMOVEM without the timeout. */
+        if (c->argc == 9) {
+            rewriteClientCommandVector(c, 8, shared.lmovem, c->argv[1], c->argv[2], c->argv[3], c->argv[4],
+                                       c->argv[6], c->argv[7], c->argv[8]);
+        } else {
+            rewriteClientCommandVector(c, 5, shared.lmovem, c->argv[1], c->argv[2], c->argv[3], c->argv[4]);
+        }
+        return;
+    }
+    if (c->flag.deny_blocking) {
+        addReplyNullArray(c);
+        return;
+    }
+    /* Block until the source can satisfy the request. With EXACTLY a push
+     * that leaves the list short wakes the client, which blocks again. */
+    blockForKeys(c, BLOCKED_LIST, c->argv + 1, 1, timeout, 0);
 }

@@ -52,7 +52,7 @@ function profileRow(p: Profile): HTMLElement {
 function welcome(): HTMLElement {
   return h("section", { class: "welcome" },
     h("h1", {}, "Welcome"),
-    h("p", {}, "Add a control plane profile to open your Cache Me Outside console, or a direct profile to browse any Redis-compatible server in Studio."),
+    h("p", {}, "Add a control plane profile to open your Cache Me Outside console, or a direct profile to browse any RESP-compatible server in Studio."),
   );
 }
 
@@ -296,7 +296,7 @@ function infoView(el: HTMLElement) {
       last = { ops: total, at: now };
       const card = (label: string, value: string) => h("div", { class: "card" }, h("div", { class: "clabel" }, label), h("div", { class: "cval" }, value));
       clear(cards,
-        card("Version", srv.redis_version ?? srv.valkey_version ?? "-"),
+        card("Version", srv.cmo_version ?? srv.valkey_version ?? srv.redis_version ?? "-"),
         card("Uptime", ttlText(Number(srv.uptime_in_seconds ?? 0) * 1000)),
         card("Memory used", bytes(Number(m.used_memory ?? NaN))),
         card("Max memory", Number(m.maxmemory ?? 0) ? bytes(Number(m.maxmemory)) : "unlimited"),

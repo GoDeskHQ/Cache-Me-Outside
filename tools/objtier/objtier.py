@@ -20,6 +20,12 @@ def _h(k, m):
     return hmac.new(k, m.encode(), hashlib.sha256).digest()
 
 
+def canonical_query(query):
+    """Query string exactly as SigV4 signs it. Requests must send this same string."""
+    return "&".join("%s=%s" % (urllib.parse.quote(k, safe="-_.~"), urllib.parse.quote(v, safe="-_.~"))
+                    for k, v in sorted(query.items()))
+
+
 def sign(method, host, path, query, headers, payload_hash, key_id, secret, region, amz_date, service="s3"):
     day = amz_date[:8]
     hdrs = {k.lower(): " ".join(str(v).split()) for k, v in headers.items()}
@@ -27,8 +33,7 @@ def sign(method, host, path, query, headers, payload_hash, key_id, secret, regio
     hdrs["x-amz-content-sha256"] = payload_hash
     hdrs["x-amz-date"] = amz_date
     names = sorted(hdrs)
-    canon_q = "&".join("%s=%s" % (urllib.parse.quote(k, safe="-_.~"), urllib.parse.quote(v, safe="-_.~"))
-                       for k, v in sorted(query.items()))
+    canon_q = canonical_query(query)
     creq = "\n".join([method, urllib.parse.quote(path, safe="/-_.~"), canon_q,
                       "".join("%s:%s\n" % (n, hdrs[n]) for n in names), ";".join(names), payload_hash])
     scope = "%s/%s/%s/aws4_request" % (day, region, service)
@@ -53,7 +58,7 @@ class S3Store:
         date = datetime.datetime.now(datetime.timezone.utc).strftime("%Y%m%dT%H%M%SZ")
         h = sign(method, u.netloc, path, query or {}, {}, hashlib.sha256(body).hexdigest(),
                  self.kid, self.sec, self.region, date)
-        url = self.ep + urllib.parse.quote(path) + ("?" + urllib.parse.urlencode(query) if query else "")
+        url = self.ep + urllib.parse.quote(path) + ("?" + canonical_query(query) if query else "")
         req = urllib.request.Request(url, data=body or None, method=method,
                                      headers={k: v for k, v in h.items() if k != "host"})
         with urllib.request.urlopen(req, timeout=60) as r:
@@ -64,9 +69,19 @@ class S3Store:
     def delete(self, key): self._req("DELETE", key)
 
     def list(self, prefix):
+        """Every key under prefix, following continuation tokens past 1000 keys."""
         import xml.etree.ElementTree as ET
-        x = ET.fromstring(self._req("GET", query={"list-type": "2", "prefix": prefix}))
-        return [e.text for e in x.iter() if e.tag.endswith("Key")]
+        keys, token = [], None
+        while True:
+            query = {"list-type": "2", "prefix": prefix}
+            if token:
+                query["continuation-token"] = token
+            x = ET.fromstring(self._req("GET", query=query))
+            keys += [e.text for e in x.iter() if e.tag.endswith("Key")]
+            truncated = next((e.text for e in x.iter() if e.tag.endswith("IsTruncated")), "false")
+            token = next((e.text for e in x.iter() if e.tag.endswith("NextContinuationToken")), None)
+            if truncated != "true" or not token:
+                return keys
 
 
 class Spiller:
@@ -81,11 +96,17 @@ class Spiller:
         return key
 
     def prune(self, now):
-        keys = sorted(self.s.list(self.p), reverse=True)
+        stamped = {}
+        for k in self.s.list(self.p):
+            try:
+                stamped[k] = datetime.datetime.strptime(k[len(self.p):len(self.p) + 15], "%Y%m%dT%H%M%S").replace(
+                    tzinfo=datetime.timezone.utc)
+            except ValueError:
+                continue  # not a snapshot written by upload(); never delete it
+        keys = sorted(stamped, reverse=True)
         keep, days = set(keys[:self.last]), set()
         for k in keys:
-            ts = datetime.datetime.strptime(k[len(self.p):len(self.p) + 15], "%Y%m%dT%H%M%S").replace(
-                tzinfo=datetime.timezone.utc)
+            ts = stamped[k]
             if (now - ts).days < self.daily and ts.date() not in days:
                 days.add(ts.date())
                 keep.add(k)

@@ -18,6 +18,7 @@ set(BUILD_ZSTD "no" CACHE STRING "Build Zstandard streaming RDB and replication 
 option(BUILD_UNIT_GTESTS "Build valkey-unit-gtests" OFF)
 option(BUILD_TEST_MODULES "Build all test modules" OFF)
 option(BUILD_EXAMPLE_MODULES "Build example modules" OFF)
+option(BUILD_CMO_MODULES "Build the in-tree Cache Me Outside modules (timeseries, array, probabilistic, vectorset)" ON)
 
 set(CMAKE_MODULE_PATH ${CMAKE_MODULE_PATH} "${CMAKE_SOURCE_DIR}/cmake/Modules/")
 project("valkey")
@@ -30,6 +31,9 @@ set(CMAKE_C_EXTENSIONS ON)
 include(ValkeySetup)
 add_subdirectory(src)
 add_subdirectory(tests)
+if (BUILD_CMO_MODULES)
+    add_subdirectory(modules)
+endif ()
 
 # Include the packaging module
 include(Packaging)
@@ -44,6 +48,7 @@ unset(BUILD_TLS_MODULE CACHE)
 unset(BUILD_UNIT_GTESTS CACHE)
 unset(BUILD_TEST_MODULES CACHE)
 unset(BUILD_EXAMPLE_MODULES CACHE)
+unset(BUILD_CMO_MODULES CACHE)
 unset(USE_TLS CACHE)
 unset(DEBUG_FORCE_DEFRAG CACHE)
 

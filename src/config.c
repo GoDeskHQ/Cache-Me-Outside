@@ -186,8 +186,12 @@ configEnum rdb_compression_enum[] = {{"no", RDB_COMPRESSION_NO},
                                      {"zstd", RDB_COMPRESSION_ZSTD},
                                      {NULL, 0}};
 
+/* "require-fork" / "prefer-forkless" are the value names used with the
+ * upstream config name forkless-policy; both spellings are accepted. */
 configEnum bgsave_method_enum[] = {{"fork", RDB_BGSAVE_TYPE_FORK},
                                    {"forkless", RDB_BGSAVE_TYPE_FORKLESS},
+                                   {"require-fork", RDB_BGSAVE_TYPE_FORK},
+                                   {"prefer-forkless", RDB_BGSAVE_TYPE_FORKLESS},
                                    {NULL, 0}};
 
 configEnum cmo_disk_guard_action_enum[] = {{
@@ -207,6 +211,19 @@ configEnum repl_compression_enum[] = {{"no", REPL_COMPRESSION_NO},
                                       {"lz4", REPL_COMPRESSION_LZ4},
                                       {"zstd", REPL_COMPRESSION_ZSTD},
                                       {NULL, 0}};
+
+/* Client kinds that may use I/O threads. Stored until per-kind routing lands. */
+configEnum io_threads_client_types_enum[] = {{"all", IO_THREADS_CLIENT_ALL},
+                                             {"normal", IO_THREADS_CLIENT_NORMAL},
+                                             {"replica", IO_THREADS_CLIENT_REPLICA},
+                                             {"primary", IO_THREADS_CLIENT_PRIMARY},
+                                             {"master", IO_THREADS_CLIENT_PRIMARY},
+                                             {"replication", IO_THREADS_CLIENT_REPLICA | IO_THREADS_CLIENT_PRIMARY},
+                                             {"replica-compressed", IO_THREADS_CLIENT_REPLICA_COMPRESSED},
+                                             {"primary-compressed", IO_THREADS_CLIENT_PRIMARY_COMPRESSED},
+                                             {"master-compressed", IO_THREADS_CLIENT_PRIMARY_COMPRESSED},
+                                             {"replication-compressed", IO_THREADS_CLIENT_REPLICA_COMPRESSED | IO_THREADS_CLIENT_PRIMARY_COMPRESSED},
+                                             {NULL, 0}};
 
 /* Output buffer limits presets. */
 clientBufferLimitsConfig clientBufferLimitsDefaults[CLIENT_TYPE_OBUF_COUNT] = {
@@ -2577,6 +2594,60 @@ static int isValidAOFdirname(char *val, const char **err) {
     return 1;
 }
 
+/* tls-expected-peer-name: space separated DNS names. A leading dot matches any
+ * subdomain. IP addresses are refused because they are not host names. */
+static int isValidExpectedPeerName(char *val, const char **err) {
+    int count = 0, ok = 1;
+    sds *names = sdssplitlen(val, strlen(val), " ", 1, &count);
+    for (int i = 0; i < count && ok; i++) {
+        sds n = names[i];
+        if (sdslen(n) == 0) continue;
+        unsigned char buf[sizeof(struct in6_addr)];
+        if (inet_pton(AF_INET, n, buf) == 1 || inet_pton(AF_INET6, n, buf) == 1) {
+            *err = "tls-expected-peer-name accepts DNS names only, not IP addresses";
+            ok = 0;
+            break;
+        }
+        const char *p = n;
+        if (*p == '.') p++;
+        if (*p == '\0' || sdslen(n) > 253) ok = 0;
+        for (; ok && *p; p++) {
+            if (!isalnum((unsigned char)*p) && *p != '-' && *p != '.' && *p != '*') ok = 0;
+        }
+        if (!ok) *err = "tls-expected-peer-name entries must be DNS names";
+    }
+    sdsfreesplitres(names, count);
+    return ok;
+}
+
+static int isValidBackupDirname(char *val, const char **err) {
+    if (!strcmp(val, "")) {
+        *err = "backupdirname can't be empty";
+        return 0;
+    }
+    if (!pathIsBaseName(val)) {
+        *err = "backupdirname can't be a path, just a dirname";
+        return 0;
+    }
+    return 1;
+}
+
+/* preload-file: empty, or "rdb:<path>" / "aof:<path>". */
+static int isValidPreloadFile(char *val, const char **err) {
+    if (val[0] == '\0') return 1;
+    if ((!strncasecmp(val, "rdb:", 4) || !strncasecmp(val, "aof:", 4)) && val[4] != '\0') return 1;
+    *err = "preload-file must be rdb:<path> or aof:<path>";
+    return 0;
+}
+
+static int isValidArraySliceSize(long long val, const char **err) {
+    if (val & (val - 1)) {
+        *err = "array-slice-size must be a power of two";
+        return 0;
+    }
+    return 1;
+}
+
 static int isValidShutdownOnSigFlags(int val, const char **err) {
     /* Individual arguments are validated by createEnumConfig logic.
      * We just need to ensure valid combinations here. */
@@ -3456,7 +3527,7 @@ standardConfig static_configs[] = {
     createBoolConfig("rdb-del-sync-files", NULL, MODIFIABLE_CONFIG, server.rdb_del_sync_files, 0, NULL, NULL),
     createBoolConfig("activerehashing", NULL, MODIFIABLE_CONFIG, server.activerehashing, 1, NULL, NULL),
     createBoolConfig("stop-writes-on-bgsave-error", NULL, MODIFIABLE_CONFIG, server.stop_writes_on_bgsave_err, 1, NULL, NULL),
-    createEnumConfig("bgsave-default-method", NULL, MODIFIABLE_CONFIG, bgsave_method_enum, server.bgsave_default_method, RDB_BGSAVE_TYPE_FORK, isValidBgsaveDefaultMethod, NULL),
+    createEnumConfig("bgsave-default-method", "forkless-policy", MODIFIABLE_CONFIG, bgsave_method_enum, server.bgsave_default_method, RDB_BGSAVE_TYPE_FORK, isValidBgsaveDefaultMethod, NULL),
     createEnumConfig("snapshot-mode", NULL, MODIFIABLE_CONFIG, snapshot_mode_enum, server.snapshot_mode, SNAPSHOT_MODE_FORK, NULL, NULL),
     createIntConfig("snapshot-forkless-slice-keys", NULL, MODIFIABLE_CONFIG, 1, 1000000, server.snapshot_forkless_slice_keys, 64, INTEGER_CONFIG, NULL, NULL),
     createBoolConfig("set-proc-title", NULL, IMMUTABLE_CONFIG, server.set_proc_title, 1, NULL, NULL), /* Should setproctitle be used? */
@@ -3468,7 +3539,7 @@ standardConfig static_configs[] = {
     createBoolConfig("repl-disable-tcp-nodelay", NULL, MODIFIABLE_CONFIG, server.repl_disable_tcp_nodelay, 0, NULL, NULL),
     createBoolConfig("repl-mptcp", NULL, IMMUTABLE_CONFIG, server.repl_mptcp, 0, isValidMptcp, NULL),
     createBoolConfig("repl-diskless-sync", NULL, DEBUG_CONFIG | MODIFIABLE_CONFIG, server.repl_diskless_sync, 1, NULL, NULL),
-    createBoolConfig("dual-channel-replication-enabled", NULL, DEBUG_CONFIG | MODIFIABLE_CONFIG, server.dual_channel_replication, 0, NULL, NULL),
+    createBoolConfig("dual-channel-replication-enabled", "repl-rdb-channel", DEBUG_CONFIG | MODIFIABLE_CONFIG, server.dual_channel_replication, 0, NULL, NULL),
     createBoolConfig("repl-throttling-enabled", NULL, MODIFIABLE_CONFIG, throttleRepl_config.repl_throttling_enabled, 0, NULL, NULL),
     createBoolConfig("aof-rewrite-incremental-fsync", NULL, MODIFIABLE_CONFIG, server.aof_rewrite_incremental_fsync, 1, NULL, NULL),
     createBoolConfig("no-appendfsync-on-rewrite", NULL, MODIFIABLE_CONFIG, server.aof_no_fsync_on_rewrite, 0, NULL, NULL),
@@ -3689,7 +3760,7 @@ standardConfig static_configs[] = {
     createSizeTConfig("tracking-table-max-keys", NULL, MODIFIABLE_CONFIG, 0, LONG_MAX, server.tracking_table_max_keys, 1000000, INTEGER_CONFIG, NULL, NULL),                                      /* Default: 1 million keys max. */
     createSizeTConfig("client-query-buffer-limit", NULL, DEBUG_CONFIG | MODIFIABLE_CONFIG, 1024 * 1024, LONG_MAX, server.client_max_querybuf_len, 1024 * 1024 * 1024, MEMORY_CONFIG, NULL, NULL), /* Default: 1GB max query buffer. */
     createSSizeTConfig("maxmemory-clients", NULL, MODIFIABLE_CONFIG, -100, SSIZE_MAX, server.maxmemory_clients, 0, MEMORY_CONFIG | PERCENT_CONFIG, NULL, applyClientMaxMemoryUsage),
-    createSSizeTConfig("maxmemory-scripts", NULL, MODIFIABLE_CONFIG, -100, SSIZE_MAX, server.maxmemory_scripts, 0, MEMORY_CONFIG | PERCENT_CONFIG, NULL, updateMaxmemoryScripts),
+    createSSizeTConfig("maxmemory-scripts", "maxmemory-eval-scripts", MODIFIABLE_CONFIG, -100, SSIZE_MAX, server.maxmemory_scripts, 0, MEMORY_CONFIG | PERCENT_CONFIG, NULL, updateMaxmemoryScripts),
     createSSizeTConfig("slot-migration-max-failover-repl-bytes", NULL, MODIFIABLE_CONFIG, -1, SSIZE_MAX, server.slot_migration_max_failover_repl_bytes, 0, MEMORY_CONFIG | SIGNED_MEMORY_CONFIG, NULL, NULL),
 
     /* Other configs */
@@ -3723,6 +3794,8 @@ standardConfig static_configs[] = {
     createStringConfig("tls-protocols", NULL, MODIFIABLE_CONFIG, EMPTY_STRING_IS_NULL, server.tls_ctx_config.protocols, NULL, NULL, applyTlsCfg),
     createStringConfig("tls-ciphers", NULL, MODIFIABLE_CONFIG, EMPTY_STRING_IS_NULL, server.tls_ctx_config.ciphers, NULL, NULL, applyTlsCfg),
     createStringConfig("tls-ciphersuites", NULL, MODIFIABLE_CONFIG, EMPTY_STRING_IS_NULL, server.tls_ctx_config.ciphersuites, NULL, NULL, applyTlsCfg),
+    createStringConfig("tls-groups", NULL, MODIFIABLE_CONFIG, EMPTY_STRING_IS_NULL, server.tls_ctx_config.groups, NULL, NULL, applyTlsCfg),
+    createStringConfig("tls-expected-peer-name", NULL, MODIFIABLE_CONFIG, EMPTY_STRING_IS_NULL, server.tls_expected_peer_name, NULL, isValidExpectedPeerName, NULL),
 
     /* Special configs */
     createSpecialConfig("dir", NULL, MODIFIABLE_CONFIG | PROTECTED_CONFIG | DENY_LOADING_CONFIG, setConfigDirOption, getConfigDirOption, rewriteConfigDirOption, NULL),
@@ -3743,6 +3816,8 @@ standardConfig static_configs[] = {
     createBoolConfig("cmo-hybrid-enabled", NULL, IMMUTABLE_CONFIG, server.cmo_hybrid_enabled, 0, NULL, NULL),
     createStringConfig("cmo-hybrid-file", NULL, IMMUTABLE_CONFIG, EMPTY_STRING_IS_NULL, server.cmo_hybrid_file, NULL, NULL, NULL),
     createSizeTConfig("cmo-hybrid-min-value", NULL, IMMUTABLE_CONFIG, 64, LLONG_MAX, server.cmo_hybrid_min_value, 4096, MEMORY_CONFIG, NULL, NULL),
+    createLongLongConfig("cmo-hybrid-cold-seconds", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.cmo_hybrid_cold_seconds, 0, INTEGER_CONFIG, NULL, NULL),
+    createIntConfig("cmo-hybrid-compact-ratio", NULL, MODIFIABLE_CONFIG, 0, 100, server.cmo_hybrid_compact_ratio, 50, INTEGER_CONFIG, NULL, NULL),
     createSizeTConfig("cmo-hybrid-max-bytes", NULL, IMMUTABLE_CONFIG, 4096, LLONG_MAX, server.cmo_hybrid_max_bytes, (size_t)1024 * 1024 * 1024, MEMORY_CONFIG, NULL, NULL),
 
     /* TTL segments. Off by default so expiry sampling is unchanged. */
@@ -3758,6 +3833,41 @@ standardConfig static_configs[] = {
     createSizeTConfig("cmo-aof-max-bytes", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.cmo_aof_max_bytes, 0, MEMORY_CONFIG, NULL, NULL),
     createBoolConfig("cmo-disk-auto-prune", NULL, MODIFIABLE_CONFIG, server.cmo_disk_auto_prune, 1, NULL, NULL),
     createLongLongConfig("cmo-disk-test-free-bytes", NULL, MODIFIABLE_CONFIG, -1, LLONG_MAX, server.cmo_disk_test_free_bytes, -1, INTEGER_CONFIG, NULL, NULL),
+
+    /* Config parity (B1). Options for features that are not built yet are
+     * accepted, stored and rewritten; the phase that adds the feature uses them. */
+    createIntConfig("slowlog-entry-max-argc", NULL, MODIFIABLE_CONFIG, 2, INT_MAX, server.slowlog_entry_max_argc, 32, INTEGER_CONFIG, NULL, NULL),
+    createIntConfig("slowlog-entry-max-string-len", NULL, MODIFIABLE_CONFIG, 1, INT_MAX, server.slowlog_entry_max_string_len, 128, INTEGER_CONFIG, NULL, NULL),
+    createEnumConfig("io-threads-client-types", NULL, MODIFIABLE_CONFIG | MULTI_ARG_CONFIG, io_threads_client_types_enum, server.io_threads_client_types, IO_THREADS_CLIENT_ALL, NULL, NULL),
+    createLongLongConfig("hash-min-template-entries", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.hash_min_template_entries, 0, INTEGER_CONFIG, NULL, NULL),
+    createLongLongConfig("hash-max-template-entries", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.hash_max_template_entries, 0, INTEGER_CONFIG, NULL, NULL),
+    createLongLongConfig("hash-rdb-load-min-template-entries", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.hash_rdb_load_min_template_entries, 0, INTEGER_CONFIG, NULL, NULL),
+    createLongLongConfig("hash-rdb-load-max-template-entries", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.hash_rdb_load_max_template_entries, 0, INTEGER_CONFIG, NULL, NULL),
+    createLongLongConfig("hash-rdb-load-template-disassembly-threshold", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.hash_rdb_load_template_disassembly_threshold, 0, INTEGER_CONFIG, NULL, NULL),
+    createIntConfig("array-slice-size", NULL, MODIFIABLE_CONFIG, 256, 65536, server.array_slice_size, 4096, INTEGER_CONFIG, isValidArraySliceSize, NULL),
+    createIntConfig("array-sparse-kmax", NULL, MODIFIABLE_CONFIG, 0, 65536, server.array_sparse_kmax, 10, INTEGER_CONFIG, NULL, NULL),
+    createIntConfig("array-sparse-kmin", NULL, MODIFIABLE_CONFIG, 0, 65536, server.array_sparse_kmin, 5, INTEGER_CONFIG, NULL, NULL),
+    createLongLongConfig("backup-sealed-ttl", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.backup_sealed_ttl, 0, INTEGER_CONFIG, NULL, NULL),
+    createStringConfig("backupdirname", NULL, IMMUTABLE_CONFIG | PROTECTED_CONFIG, ALLOW_EMPTY_STRING, server.backupdirname, "backupdir", isValidBackupDirname, NULL),
+    createBoolConfig("bitmap-default-roaring", NULL, MODIFIABLE_CONFIG, server.bitmap_default_roaring, 0, NULL, NULL),
+    createBoolConfig("config-rewrite-source-aware", NULL, MODIFIABLE_CONFIG | HIDDEN_CONFIG, server.config_rewrite_source_aware, 0, NULL, NULL),
+    createBoolConfig("key-memory-histograms", NULL, MODIFIABLE_CONFIG, server.key_memory_histograms, 0, NULL, NULL),
+    createBoolConfig("lazyexpire-nested-arbitrary-keys", NULL, MODIFIABLE_CONFIG | HIDDEN_CONFIG, server.lazyexpire_nested_arbitrary_keys, 1, NULL, NULL),
+    createIntConfig("lookahead", NULL, MODIFIABLE_CONFIG, 1, INT_MAX, server.lookahead, 16, INTEGER_CONFIG, NULL, NULL),
+    createBoolConfig("off-cpu-tracking", NULL, MODIFIABLE_CONFIG, server.off_cpu_tracking, 1, NULL, NULL),
+    createStringConfig("preload-file", NULL, IMMUTABLE_CONFIG | PROTECTED_CONFIG, EMPTY_STRING_IS_NULL, server.preload_file, NULL, isValidPreloadFile, NULL),
+    createLongLongConfig("stream-idmp-duration", NULL, MODIFIABLE_CONFIG, 1, 86400, server.stream_idmp_duration, 100, INTEGER_CONFIG, NULL, NULL),
+    createLongLongConfig("stream-idmp-maxsize", NULL, MODIFIABLE_CONFIG, 1, 10000, server.stream_idmp_maxsize, 100, INTEGER_CONFIG, NULL, NULL),
+    createBoolConfig("stream-stats", NULL, MODIFIABLE_CONFIG, server.stream_stats, 0, NULL, NULL),
+    createLongLongConfig("aof-load-corrupt-tail-max-size", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.aof_load_corrupt_tail_max_size, 0, MEMORY_CONFIG, NULL, NULL),
+    createIntConfig("repl-compression-max-latency", NULL, MODIFIABLE_CONFIG, 0, INT_MAX, server.repl_compression_max_latency, 100, INTEGER_CONFIG, NULL, NULL),
+    createLongLongConfig("replica-full-sync-buffer-limit", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.replica_full_sync_buffer_limit, 0, MEMORY_CONFIG, NULL, NULL),
+    createBoolConfig("cluster-bus-port-protected-mode", NULL, IMMUTABLE_CONFIG, server.cluster_bus_port_protected_mode, 0, NULL, NULL),
+    createIntConfig("cluster-compatibility-sample-ratio", NULL, MODIFIABLE_CONFIG, 0, 100, server.cluster_compatibility_sample_ratio, 0, INTEGER_CONFIG, NULL, NULL),
+    createLongLongConfig("cluster-slot-migration-handoff-max-lag-bytes", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.cluster_slot_migration_handoff_max_lag_bytes, 1024 * 1024, MEMORY_CONFIG, NULL, NULL),
+    createIntConfig("cluster-slot-migration-max-archived-tasks", NULL, MODIFIABLE_CONFIG | HIDDEN_CONFIG, 0, INT_MAX, server.cluster_slot_migration_max_archived_tasks, 32, INTEGER_CONFIG, NULL, NULL),
+    createLongLongConfig("cluster-slot-migration-sync-buffer-drain-timeout", NULL, MODIFIABLE_CONFIG | HIDDEN_CONFIG, 0, LLONG_MAX, server.cluster_slot_migration_sync_buffer_drain_timeout, 60000, INTEGER_CONFIG, NULL, NULL),
+    createLongLongConfig("cluster-slot-migration-write-pause-timeout", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.cluster_slot_migration_write_pause_timeout, 10000, INTEGER_CONFIG, NULL, NULL),
 
     /* NULL Terminator, this is dropped when we convert to the runtime array. */
     {NULL},

@@ -1,0 +1,51 @@
+{
+    "BITCONVERT": {
+        "summary": "Replication form of a string to native bitmap conversion. Values are kept as strings on this server.",
+        "complexity": "O(1)",
+        "group": "bitmap",
+        "since": "9.2.0",
+        "arity": 2,
+        "function": "bitconvertCommand",
+        "command_flags": [
+            "WRITE",
+            "DENYOOM",
+            "NOSCRIPT"
+        ],
+        "acl_categories": [
+            "BITMAP",
+            "SLOW",
+            "WRITE"
+        ],
+        "key_specs": [
+            {
+                "flags": [
+                    "RW",
+                    "ACCESS",
+                    "UPDATE"
+                ],
+                "begin_search": {
+                    "index": {
+                        "pos": 1
+                    }
+                },
+                "find_keys": {
+                    "range": {
+                        "lastkey": 0,
+                        "step": 1,
+                        "limit": 0
+                    }
+                }
+            }
+        ],
+        "reply_schema": {
+            "const": "OK"
+        },
+        "arguments": [
+            {
+                "name": "key",
+                "type": "key",
+                "key_spec_index": 0
+            }
+        ]
+    }
+}

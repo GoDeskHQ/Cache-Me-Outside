@@ -1,0 +1,83 @@
+{
+    "START": {
+        "summary": "Starts a hot key tracking session.",
+        "complexity": "O(1)",
+        "group": "server",
+        "since": "9.2.0",
+        "arity": -5,
+        "container": "HOTKEYS",
+        "function": "hotkeysStartCommand",
+        "command_flags": [
+            "ADMIN",
+            "NOSCRIPT"
+        ],
+        "acl_categories": [
+            "ADMIN",
+            "DANGEROUS",
+            "SLOW"
+        ],
+        "reply_schema": {
+            "const": "OK"
+        },
+        "arguments": [
+            {
+                "name": "metrics",
+                "type": "block",
+                "token": "METRICS",
+                "arguments": [
+                    {
+                        "name": "count",
+                        "type": "integer"
+                    },
+                    {
+                        "name": "cpu",
+                        "type": "pure-token",
+                        "token": "CPU",
+                        "optional": true
+                    },
+                    {
+                        "name": "net",
+                        "type": "pure-token",
+                        "token": "NET",
+                        "optional": true
+                    }
+                ]
+            },
+            {
+                "name": "k",
+                "type": "integer",
+                "token": "COUNT",
+                "optional": true
+            },
+            {
+                "name": "duration",
+                "type": "integer",
+                "token": "DURATION",
+                "optional": true
+            },
+            {
+                "name": "ratio",
+                "type": "integer",
+                "token": "SAMPLE",
+                "optional": true
+            },
+            {
+                "name": "slots",
+                "type": "block",
+                "token": "SLOTS",
+                "optional": true,
+                "arguments": [
+                    {
+                        "name": "count",
+                        "type": "integer"
+                    },
+                    {
+                        "name": "slot",
+                        "type": "integer",
+                        "multiple": true
+                    }
+                ]
+            }
+        ]
+    }
+}

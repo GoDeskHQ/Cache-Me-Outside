@@ -1795,6 +1795,7 @@ cleanup:
 /* Load the AOF files according the aofManifest pointed by am. */
 int loadAppendOnlyFiles(aofManifest *am) {
     serverAssert(am != NULL);
+    server.stat_aof_cmd_duration = 0;
     int status, ret = AOF_OK;
     long long start;
     off_t total_size = 0, base_size = 0;
@@ -2361,7 +2362,8 @@ int rewriteStreamObject(rio *r, robj *key, robj *o) {
     }
 
     streamIteratorStop(&si);
-    return 1;
+    /* Idempotent producer state after the entries it refers to. */
+    return streamIdmpRewrite(r, key, s);
 }
 
 /* Call the module type callback in order to rewrite a data type
@@ -2416,6 +2418,15 @@ int rewriteObjectRio(rio *aof, robj *o, int db_num) {
     initStaticStringObject(key, keystr);
 
     expiretime = objectGetExpire(o);
+
+    if (server.cmo_hybrid_enabled && cmoHybridIsSpilledObject(o)) {
+        robj *real = cmoHybridMaterializeObject(o);
+        if (!real) return C_ERR;
+        real = objectSetKeyAndExpire(real, keystr, expiretime);
+        int ret = rewriteObjectRio(aof, real, db_num);
+        decrRefCount(real);
+        return ret;
+    }
 
     /* Save the key and associated value */
     if (objectGetType(o) == OBJ_STRING) {
@@ -2544,6 +2555,10 @@ int rewriteAppendOnlyFileRio(rio *aof) {
             if (rewriteObjectRio(aof, o, j) == C_ERR) goto werr;
         }
         kvstoreIteratorRelease(kvs_it);
+        kvs_it = NULL;
+        /* BLESS protection for the keys just written. */
+        if (!blessRewriteAppendOnlyFile(aof, db)) goto werr;
+        if (!setMemberExpireRewriteAppendOnlyFile(aof, db)) goto werr;
     }
     return C_OK;
 
@@ -2932,6 +2947,7 @@ void backgroundRewriteDoneHandler(int exitcode, int bysignal) {
 
         server.aof_lastbgrewrite_status = C_OK;
         server.stat_aofrw_consecutive_failures = 0;
+        server.stat_aof_cmd_duration = 0;
 
         serverLog(LL_NOTICE, "Background AOF rewrite finished successfully");
         /* Change state from WAIT_REWRITE to ON if needed */

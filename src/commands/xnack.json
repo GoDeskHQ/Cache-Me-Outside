@@ -1,0 +1,104 @@
+{
+    "XNACK": {
+        "summary": "Releases pending stream entries back to the consumer group without acknowledging them.",
+        "complexity": "O(1) for each ID processed.",
+        "group": "stream",
+        "since": "9.2.0",
+        "arity": -7,
+        "function": "xnackCommand",
+        "command_flags": [
+            "WRITE",
+            "FAST"
+        ],
+        "acl_categories": [
+            "STREAM",
+            "WRITE",
+            "FAST"
+        ],
+        "key_specs": [
+            {
+                "flags": [
+                    "RW",
+                    "UPDATE"
+                ],
+                "begin_search": {
+                    "index": {
+                        "pos": 1
+                    }
+                },
+                "find_keys": {
+                    "range": {
+                        "lastkey": 0,
+                        "step": 1,
+                        "limit": 0
+                    }
+                }
+            }
+        ],
+        "reply_schema": {
+            "description": "Number of entries released.",
+            "type": "integer",
+            "minimum": 0
+        },
+        "arguments": [
+            {
+                "name": "key",
+                "type": "key",
+                "key_spec_index": 0
+            },
+            {
+                "name": "group",
+                "type": "string"
+            },
+            {
+                "name": "mode",
+                "type": "oneof",
+                "arguments": [
+                    {
+                        "name": "silent",
+                        "type": "pure-token",
+                        "token": "SILENT"
+                    },
+                    {
+                        "name": "fail",
+                        "type": "pure-token",
+                        "token": "FAIL"
+                    },
+                    {
+                        "name": "fatal",
+                        "type": "pure-token",
+                        "token": "FATAL"
+                    }
+                ]
+            },
+            {
+                "name": "ids",
+                "type": "block",
+                "token": "IDS",
+                "arguments": [
+                    {
+                        "name": "numids",
+                        "type": "integer"
+                    },
+                    {
+                        "name": "id",
+                        "type": "string",
+                        "multiple": true
+                    }
+                ]
+            },
+            {
+                "name": "retrycount",
+                "type": "integer",
+                "token": "RETRYCOUNT",
+                "optional": true
+            },
+            {
+                "name": "force",
+                "type": "pure-token",
+                "token": "FORCE",
+                "optional": true
+            }
+        ]
+    }
+}

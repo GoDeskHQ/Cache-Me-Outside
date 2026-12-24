@@ -11,17 +11,25 @@ make -j"$(nproc)"
 
 `make install PREFIX=/usr/local` installs `valkey-*` and the `redis-*` compatibility symlinks. Do not rename those programs. Clients and scripts look them up by those names.
 
-A fast subset of the upstream Tcl suite, the same one CI runs:
+CI (`.github/workflows/cmo-ci.yml`) runs three test sets on the server, each a
+stage of `deploy/ci/Dockerfile.server`. That file holds the exact lists:
+
+- `tcl`: a fast subset of the engine suite plus `cmo-version`, `cmo-disk-safety`
+  and `cmo-client-compat`.
+- `tcl-cmo`: every Cache Me Outside engine and module suite (hybrid storage, TTL
+  segments, warm restart, CRDT, forkless snapshots, tiering, path hash, the CMO
+  commands, set-member expiry, BACKUP, time series, array, probabilistic and
+  vector sets) and the time-series `chunk_test`.
+- `unit`: the engine unit tests in `src/unit` (GoogleTest).
+
+To run the same sets locally:
 
 ```bash
-sudo apt-get install tcl tcl8.6 tclx
-./runtest --dump-logs \
-  --single unit/cmo-version \
-  --single unit/auth \
-  --single unit/acl \
-  --single unit/protocol \
-  --single unit/keyspace \
-  --single unit/info
+sudo apt-get install tcl tcl8.6 tclx libgtest-dev libgmock-dev
+make -j"$(nproc)"
+./runtest --dump-logs --single unit/cmo-version --single unit/auth   # ...the tcl list
+./runtest --dump-logs --single unit/cmo-hybrid --single unit/crdt    # ...the tcl-cmo list
+make -C src test-unit
 ```
 
 `tests/unit/cmo-version.tcl` checks that `cmo_version` is `<valkey_version>-cmo` and that `valkey_version` has no suffix.

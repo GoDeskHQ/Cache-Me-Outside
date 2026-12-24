@@ -21,6 +21,7 @@ typedef struct stream {
     streamID first_id;             /* The first non-tombstone entry, zero if empty. */
     streamID max_deleted_entry_id; /* The maximal ID that was deleted. */
     uint64_t entries_added;        /* All time count of elements added. */
+    struct streamIdmp *idmp;       /* Idempotent producer state, NULL until used. */
 } stream;
 
 /* We define an iterator to iterate stream items in an abstract way, without
@@ -143,6 +144,15 @@ streamNACK *streamCreateNACK(streamConsumer *consumer);
 void streamEncodeID(void *buf, streamID *id);
 void streamDecodeID(void *buf, streamID *id);
 int streamCompareID(streamID *a, streamID *b);
+int streamParseStrictIDOrReply(client *c, robj *o, streamID *id, uint64_t missing_seq, int *seq_given);
+void streamIdmpFree(stream *s);
+int streamIdmpLookup(stream *s, sds pid, sds iid, streamID *id);
+void streamIdmpRecordAdded(stream *s, sds pid, sds iid, streamID *id);
+void streamIdmpNoteDuplicate(stream *s);
+sds streamIdmpAutoIid(robj **argv, int argc);
+int streamIdmpInfoFieldCount(stream *s);
+void streamIdmpReplyInfo(client *c, stream *s);
+int streamIdmpRewrite(rio *r, robj *key, stream *s);
 void streamFreeNACK(streamNACK *na);
 int streamIncrID(streamID *id);
 int streamDecrID(streamID *id);

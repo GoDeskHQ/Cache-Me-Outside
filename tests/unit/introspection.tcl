@@ -1370,6 +1370,9 @@ start_server {tags {"introspection"}} {
             cmo-hybrid-min-value
             cmo-hybrid-max-bytes
             cmo-ttl-segment-ms
+            backupdirname
+            preload-file
+            cluster-bus-port-protected-mode
         }
 
         if {!$::tls} {
@@ -1388,6 +1391,7 @@ start_server {tags {"introspection"}} {
                 tls-protocols
                 tls-ciphers
                 tls-ciphersuites
+                tls-groups
                 tls-port
             }
         }

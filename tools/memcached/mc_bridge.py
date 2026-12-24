@@ -8,9 +8,17 @@ Keys map to "<prefix><key>" strings; memcached flags are stored in a
 "<prefix>f:<key>" sibling. CAS is not supported (gets returns cas 0).
 
   MC_LISTEN=127.0.0.1:11211 CMO_UPSTREAM=127.0.0.1:6379 MC_PREFIX=mc: python3 mc_bridge.py
+
+Optional MC_HEALTH_LISTEN=127.0.0.1:11212 serves GET /health (JSON: ok, upstream)
+for load balancers and orchestrators. `python3 mc_bridge.py --check` exits 0 when
+the upstream answers.
 """
 import asyncio
+import json
 import os
+import sys
+from dataclasses import dataclass
+from typing import Optional, Tuple
 
 
 async def resp(reader, writer, *args):
@@ -173,18 +181,79 @@ async def serve_client(cr, cw, upstream, prefix, allow_flush, auth):
         cw.close()
 
 
-async def main():
-    host, port = os.environ.get("MC_LISTEN", "127.0.0.1:11211").rsplit(":", 1)
+@dataclass
+class Config:
+    listen: str = "127.0.0.1:11211"
+    upstream: str = "127.0.0.1:6379"
+    prefix: str = "mc:"
+    allow_flush: bool = False
+    auth: Optional[Tuple[str, str]] = None
+    health_listen: Optional[str] = None
+
+
+def config_from_env(env=None):
+    env = os.environ if env is None else env
     auth = None
-    if os.environ.get("CMO_PASS_FILE"):
-        auth = (os.environ.get("CMO_USER", "default"), open(os.environ["CMO_PASS_FILE"]).read().strip())
+    if env.get("CMO_PASS_FILE"):
+        with open(env["CMO_PASS_FILE"]) as f:
+            auth = (env.get("CMO_USER", "default"), f.read().strip())
+    return Config(listen=env.get("MC_LISTEN", "127.0.0.1:11211"), upstream=env.get("CMO_UPSTREAM", "127.0.0.1:6379"),
+                  prefix=env.get("MC_PREFIX", "mc:"), allow_flush=env.get("MC_ALLOW_FLUSH") == "1", auth=auth,
+                  health_listen=env.get("MC_HEALTH_LISTEN") or None)
+
+
+async def upstream_ok(cfg):
+    host, port = cfg.upstream.rsplit(":", 1)
+    try:
+        r, w = await asyncio.wait_for(asyncio.open_connection(host, int(port)), 2)
+    except (OSError, asyncio.TimeoutError):
+        return False
+    try:
+        try:
+            await asyncio.wait_for(resp(r, w, "PING"), 2)
+        except RuntimeError:
+            pass  # NOAUTH still proves the server is up
+        return True
+    except (OSError, asyncio.TimeoutError, asyncio.IncompleteReadError):
+        return False
+    finally:
+        w.close()
+
+
+async def health_client(cfg, r, w):
+    try:
+        req = await r.readline()
+        while (await r.readline()) not in (b"\r\n", b"\n", b""):
+            pass
+        if req.split()[1:2] != [b"/health"]:
+            body, status = b'{"error": "not found"}', b"404 Not Found"
+        else:
+            ok = await upstream_ok(cfg)
+            body = json.dumps({"ok": True, "upstream": ok}).encode()
+            status = b"200 OK" if ok else b"503 Service Unavailable"
+        w.write(b"HTTP/1.1 " + status + b"\r\ncontent-type: application/json\r\ncontent-length: %d\r\n"
+                b"connection: close\r\n\r\n" % len(body) + body)
+        await w.drain()
+    finally:
+        w.close()
+
+
+async def serve(cfg):
+    host, port = cfg.listen.rsplit(":", 1)
     srv = await asyncio.start_server(
-        lambda r, w: serve_client(r, w, os.environ.get("CMO_UPSTREAM", "127.0.0.1:6379"),
-                                  os.environ.get("MC_PREFIX", "mc:"), os.environ.get("MC_ALLOW_FLUSH") == "1", auth),
-        host, int(port))
-    async with srv:
-        await srv.serve_forever()
+        lambda r, w: serve_client(r, w, cfg.upstream, cfg.prefix, cfg.allow_flush, cfg.auth), host, int(port))
+    servers = [srv]
+    if cfg.health_listen:
+        hh, hp = cfg.health_listen.rsplit(":", 1)
+        servers.append(await asyncio.start_server(lambda r, w: health_client(cfg, r, w), hh, int(hp)))
+    await asyncio.gather(*(s.serve_forever() for s in servers))
+
+
+async def main():
+    await serve(config_from_env())
 
 
 if __name__ == "__main__":
+    if sys.argv[1:2] == ["--check"]:
+        sys.exit(0 if asyncio.run(upstream_ok(config_from_env())) else 1)
     asyncio.run(main())

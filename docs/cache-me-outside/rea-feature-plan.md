@@ -2,7 +2,63 @@
 
 Source: internal scan notes (20 targets). Base engine: **Valkey** (confirmed).
 Every feature found is planned. Closed or license-incompatible sources (Dragonfly BSL, Aerospike AGPL, Redict LGPL, Redis 8 modules, all managed services) are rebuilt independently from public docs; no code is copied.
-The order below is build order, not inclusion. Status update (2026-12-22): the implementation waves merged as pull requests #21 through #31 are built and live in v1.0.3 and later, covering persistence disk safety, site SEO and debranding, snapshots and MCP, the shared build-cache index, the GitGoat cutover and monitoring work, the 3D hero, and the release modules image. Items in the tables below that are not yet built remain planned.
+The order below is build order, not inclusion. Status update (2026-12-22): the implementation waves merged as pull requests #21 through #31 are built and live in v1.0.3 and later, covering persistence disk safety, site SEO and debranding, snapshots and MCP, the shared build-cache index, the GitGoat cutover and monitoring work, the 3D hero, and the release modules image. The "Status" column in the tables below records the plan decision (include, rebuild), not build progress. Build progress per row is in the next section; rows it does not list are still planned or have not been checked.
+
+## Build status by row (checked against the code on 2026-12-23)
+
+Kinds: **inherited** (native engine), **engine** (Cache Me Outside C code with Tcl tests), **module** (in-tree loadable module), **module image** (built into `Dockerfile.modules`), **service** (runnable and wired into `deploy/` or `cmod`), **library** (Python library or CLI under `tools/` with tests, not deployed), **partial** (part of the row exists; the gap is named). Prices stay placeholders until they are set.
+
+| # | Kind | Evidence |
+|---|---|---|
+| 1, 3, 8, 10, 11, 14, 15, 16, 22, 65 | inherited | engine; Sentinel and cluster layouts via `deploy/up.sh` |
+| 2 | service, partial | Memcached text-protocol bridge `tools/memcached` ([services](services.md)); not a native listener |
+| 4 | module image | JSON module in `Dockerfile.modules` |
+| 5, 101 | module image + module | Bloom in `Dockerfile.modules`; cuckoo, count-min sketch, top-k and t-digest in `modules/probabilistic` ([probabilistic](probabilistic.md)) |
+| 6 | module | `modules/timeseries` ([time series](timeseries.md)) |
+| 7 | inherited + engine | hash-field expiry inherited; set-member expiry in `src/t_set_expire.c` ([data types and lifecycle](data-types-lifecycle.md)) |
+| 12 | engine | main-thread snapshot `src/rdb_forkless.c` (`snapshot-mode forkless`, [forkless snapshots](forkless-snapshots.md)); background-thread save inherited |
+| 17 | inherited + engine | atomic slot migration inherited; `CLUSTER MIGRATION` ([commands batch 2](commands-batch-2.md)) |
+| 18 | partial | `deploy/cluster-add.sh`, `deploy/cluster-remove.sh`, `deploy/scale-memory.sh`; not from the console |
+| 20 | engine, partial | `src/crdt/` for strings, counters, sets and hashes ([CRDT](crdt.md)); other write commands are rejected while CRDT is on |
+| 21, 46 | library | `tools/globalds`, `tools/edge` |
+| 24, 80 | engine | `src/cmo_hybrid.c` and `src/tier/` ([hybrid storage](hybrid-storage.md)) |
+| 26 | library | `tools/objtier` |
+| 27 | service | TLS and mTLS in `deploy/docker-entrypoint.sh`, `deploy/tls-gen.sh` ([security](security.md)) |
+| 28, 63 | service, partial | scoped expiring keys `deploy/api-key.sh`; a shared app user still exists |
+| 29 | library, partial | `tools/atrest`; SideKar memory can be encrypted at rest in `cmod` (`internal/cmod/encryption`, when a memory key is configured) |
+| 31, 32 | library | `tools/oidc`, `tools/privatenet` |
+| 33 | service | `deploy/ip-allowlist.sh` |
+| 34 | service | `deploy/acl-audit.sh`; `cmod` audit log (`internal/cmod/api/audit.go`) |
+| 35 | library, partial | `tools/rbac`; no SSO/SAML |
+| 36 | partial | SOC 2 drafts in `docs/compliance/`, `tools/compliance` |
+| 37 | service | tenant proxy `tools/proxy` and management API `tools/mgmt` in `deploy/docker-compose.tenants.yml` |
+| 39 | library, partial | `tools/serverless` (decision functions only) |
+| 40, 41, 42, 43 | partial | billing in `internal/cmod/billing`, plans in `internal/cmod/config`; every price is a placeholder |
+| 44 | partial | [spending caps](spending-caps.md) |
+| 45 | service | REST bridge `tools/rest` ([services](services.md)) |
+| 47 | service | `deploy/eviction-policy.sh` |
+| 49 | library | `tools/nearcache` ([near cache](near-cache.md)) |
+| 50, 52 | service | `deploy/grafana/`, Helm `servicemonitor.yaml` and `grafana-dashboard.yaml`, `deploy/alerts.sh`, `deploy/stats.sh` |
+| 51 | inherited + engine | SLOWLOG, LATENCY inherited; HOTKEYS ([commands batch 2](commands-batch-2.md)) |
+| 53 | library | `tools/otlp` |
+| 54 | service | `deploy/backup.sh` |
+| 55 | service | point-in-time recovery `tools/pitr` ([services](services.md)) |
+| 56 | service | `deploy/fork-from-backup.sh` |
+| 57 | service | `deploy/import-live.sh` |
+| 58 | service | `deploy/backup-export.sh` |
+| 59, 60 | partial | SDKs in `sdk/python`, `sdk/node`, `sdk/go`; recipes in `tools/recipes` |
+| 61, 62 | service | console in `web/`; instances and data browser in `cmod` (`internal/cmod/api/instances.go`, `dataplane.go`) |
+| 64 | service, partial | `cmod` API, `cmo` CLI (`cmd/cmo`); Terraform provider has one resource (`terraform/provider`) |
+| 66, 67, 117 | library | `tools/keyevents`, `tools/writebehind`, `tools/graph` |
+| 68 | library, partial | `tools/sql` (translator only, no execution) |
+| 69 | module image | Search module in `Dockerfile.modules` |
+| 70 | module image + module | Search module (vector fields) and `modules/vectorset` (exact search, no HNSW; [vector sets](vector-sets.md)) |
+| 71 | library, partial | `tools/semcache` (linear scan) |
+| 72, 129 | service | SideKar memory and `POST /api/mcp` in `cmod` ([SideKar snapshots and MCP](sidekar-snapshots-mcp.md)) |
+| 74 | partial | Helm chart `deploy/helm/cache-me-outside`; `tools/operator` (decision functions only) |
+| 77 | inherited | RDMA transport (build option) |
+| 83 | engine | `src/cmo_warm.c` ([warm restart](warm-restart.md)) |
+| 100 | engine | `src/cmo_ttlseg.c` ([TTL segments](ttl-segments.md)) |
 
 ## Build order (top 10 first)
 1. Console: create a DB in one click, connection string, eviction policy picker, fixed-size plans (P1)

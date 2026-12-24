@@ -792,9 +792,12 @@ typedef enum {
 #define ARGS_SET_IFNE (1 << 13) /* Set only if values are not equal */
 #define ARGS_BYINT (1 << 14)    /* Set if the value needs to be incremented by an integer. */
 #define ARGS_BYFLOAT (1 << 15)  /* Set if the value needs to be incremented by a float. */
+#define ARGS_SET_IFDEQ (1 << 16) /* Set only if the value digest matches */
+#define ARGS_SET_IFDNE (1 << 17) /* Set only if the value digest does not match */
 
 #define ARGS_SET_CONDITIONAL \
-    (ARGS_SET_NX | ARGS_SET_XX | ARGS_SET_IFEQ | ARGS_SET_IFNE)
+    (ARGS_SET_NX | ARGS_SET_XX | ARGS_SET_IFEQ | ARGS_SET_IFNE | ARGS_SET_IFDEQ | ARGS_SET_IFDNE)
+int stringConditionEqual(robj *value, robj *comparison, int flags);
 
 /* An Object, that is a type able to hold a string / list / set */
 
@@ -979,6 +982,8 @@ typedef struct serverDb {
                                            * This is a subset of blocking_keys*/
     dict *ready_keys;                     /* Blocked keys that received a PUSH */
     dict *watched_keys;                   /* WATCHED keys for MULTI/EXEC CAS */
+    hashtable *blessed;                   /* Names of keys protected by BLESS (sds), or NULL */
+    dict *set_member_expires;             /* Set key -> member deadlines (t_set_expire.c), or NULL */
     int id;                               /* Database ID */
     struct {
         long long avg_ttl;    /* Average TTL, just for stats */
@@ -1431,6 +1436,8 @@ typedef struct client {
     struct serverCommand *realcmd;    /* The original command that was executed by the client */
     struct serverCommand *parsed_cmd; /* The command that was parsed. */
     time_t last_interaction;          /* Time of the last interaction, used for timeout */
+    mstime_t last_query_ms;           /* When a query from this client was last processed (active_clients). */
+    list *himport_fieldsets;          /* HIMPORT fieldsets defined on this connection, or NULL. */
     serverDb *db;                     /* Pointer to currently SELECTed DB. */
     /* Client state structs. */
     ClientPubSubData *pubsub_data;    /* Required for: pubsub commands and tracking. lazily initialized when first needed */
@@ -1594,7 +1601,7 @@ struct sharedObjectsStruct {
         *bgsaveerr_variants[2],
         *execaborterr, *noautherr, *noreplicaserr, *busykeyerr, *oomerr, *plus, *messagebulk, *pmessagebulk,
         *subscribebulk, *unsubscribebulk, *psubscribebulk, *punsubscribebulk, *del, *unlink, *rpop, *lpop, *lpush, *zadd,
-        *rpoplpush, *lmove, *blmove, *zpopmin, *zpopmax, *emptyscan, *multi, *exec, *left, *right, *hset, *hsetex, *hdel, *hpexpireat, *hpersist, *srem,
+        *rpoplpush, *lmove, *blmove, *zmove, *lmovem, *zpopmin, *zpopmax, *emptyscan, *multi, *exec, *left, *right, *hset, *hsetex, *hdel, *hpexpireat, *hpersist, *srem,
         *xgroup, *xclaim, *xdel, *xack, *script, *replconf, *eval, *cluster, *syncslots, *persist, *set, *pexpireat, *pexpire, *time, *pxat, *absttl,
         *retrycount, *force, *justid, *entriesread, *lastid, *ping, *setid, *keepttl, *load, *createconsumer, *getack,
         *special_asterisk, *special_equals, *default_username, *redacted, *ssubscribebulk, *sunsubscribebulk, *fields,
@@ -1767,6 +1774,16 @@ struct malloc_stats {
  * TLS Context Configuration
  *----------------------------------------------------------------------------*/
 
+/* io-threads-client-types flags (B1). */
+#define IO_THREADS_CLIENT_NORMAL (1 << 0)
+#define IO_THREADS_CLIENT_REPLICA (1 << 1)
+#define IO_THREADS_CLIENT_PRIMARY (1 << 2)
+#define IO_THREADS_CLIENT_REPLICA_COMPRESSED (1 << 3)
+#define IO_THREADS_CLIENT_PRIMARY_COMPRESSED (1 << 4)
+#define IO_THREADS_CLIENT_ALL                                                          \
+    (IO_THREADS_CLIENT_NORMAL | IO_THREADS_CLIENT_REPLICA | IO_THREADS_CLIENT_PRIMARY | \
+     IO_THREADS_CLIENT_REPLICA_COMPRESSED | IO_THREADS_CLIENT_PRIMARY_COMPRESSED)
+
 typedef struct serverTLSContextConfig {
     char *cert_file;            /* Server side and optionally client side cert file name */
     char *key_file;             /* Private key filename for cert_file */
@@ -1784,6 +1801,7 @@ typedef struct serverTLSContextConfig {
     char *protocols;
     char *ciphers;
     char *ciphersuites;
+    char *groups; /* Key-exchange groups list (OpenSSL groups syntax), NULL = library default */
     int prefer_server_ciphers;
     int session_caching;
     int session_cache_size;
@@ -2103,6 +2121,8 @@ struct valkeyServer {
     int cmo_hybrid_enabled;       /* Spill large string values into a flash log. */
     char *cmo_hybrid_file;        /* Flash log path. Required when hybrid is on. */
     size_t cmo_hybrid_min_value;  /* Minimum string size, in bytes, that can spill. */
+    long long cmo_hybrid_cold_seconds; /* Idle seconds before a collection may spill (0 = strings only). */
+    int cmo_hybrid_compact_ratio;      /* Dead-byte percent that triggers cron log compaction (0 = off). */
     size_t cmo_hybrid_max_bytes;  /* Cap on the flash log. Further values stay in DRAM. */
     int cmo_ttl_segments;         /* Group key expiry into time buckets. */
     long long cmo_ttl_segment_ms; /* Bucket width. Expiry is rounded up to this. */
@@ -2122,6 +2142,67 @@ struct valkeyServer {
     uint64_t stat_cmo_disk_aof_blocked;
     uint64_t stat_cmo_disk_pruned_files;
     uint64_t stat_cmo_disk_pruned_bytes;
+    /* Config and INFO parity (B1). Options marked "stored" are accepted, kept and
+     * rewritten, and are wired to behaviour by the phase that adds the feature. */
+    char *tls_expected_peer_name;           /* Space separated DNS names outgoing TLS peers must match. */
+    int slowlog_entry_max_argc;             /* Arguments kept per command log entry. */
+    int slowlog_entry_max_string_len;       /* Bytes kept per command log argument. */
+    int io_threads_client_types;            /* Stored: bit flags of client kinds that use I/O threads. */
+    long long hash_min_template_entries;    /* Stored. */
+    long long hash_max_template_entries;    /* Stored. */
+    long long hash_rdb_load_min_template_entries;          /* Stored. */
+    long long hash_rdb_load_max_template_entries;          /* Stored. */
+    long long hash_rdb_load_template_disassembly_threshold; /* Stored. */
+    int array_slice_size;                   /* Stored until the array type lands. */
+    int array_sparse_kmax;                  /* Stored until the array type lands. */
+    int array_sparse_kmin;                  /* Stored until the array type lands. */
+    long long backup_sealed_ttl;            /* Seconds after SEAL before a sealed backup is removed (0 = keep). */
+    char *backupdirname;                    /* BACKUP directory, relative to dir. */
+    int bitmap_default_roaring;             /* Stored until roaring bitmaps land. */
+    int config_rewrite_source_aware;        /* Stored. */
+    int key_memory_histograms;              /* Stored. */
+    int lazyexpire_nested_arbitrary_keys;   /* Stored. */
+    int lookahead;                          /* Stored. */
+    int off_cpu_tracking;                   /* Count event loop cycles with >=10ms off-CPU time. */
+    char *preload_file;                     /* rdb:<path> or aof:<manifest> loaded instead of the dataset at startup. */
+    long long stream_idmp_duration;         /* Stored until idempotent producers land (seconds). */
+    long long stream_idmp_maxsize;          /* Stored until idempotent producers land. */
+    int stream_stats;                       /* Stored. */
+    long long aof_load_corrupt_tail_max_size; /* Stored. */
+    int repl_compression_max_latency;       /* Stored (no replication compression). */
+    long long replica_full_sync_buffer_limit; /* Stored. */
+    int cluster_bus_port_protected_mode;    /* Refuse cluster mode start unless the bus uses TLS. */
+    int cluster_compatibility_sample_ratio; /* Percent of commands checked for cross-slot use. */
+    long long cluster_slot_migration_handoff_max_lag_bytes;     /* Stored. */
+    int cluster_slot_migration_max_archived_tasks;              /* Stored. */
+    long long cluster_slot_migration_sync_buffer_drain_timeout; /* Stored (ms). */
+    long long cluster_slot_migration_write_pause_timeout;       /* Stored (ms). */
+    long long maxmemory_eval_scripts;       /* Byte budget for the EVAL script cache, 0 = off. */
+    time_t stat_peak_memory_time;           /* Unix time used_memory_peak was reached. */
+    long long stat_rdb_saves_consecutive_failures;
+    long long stat_expiredkeys_active;      /* Keys removed by the active expire cycle. */
+    long long stat_expiredfields_active;    /* Hash fields removed by the active expire cycle. */
+    long long stat_slowlog_commands_count;
+    long long stat_slowlog_commands_time_ms_sum;
+    long long stat_slowlog_commands_time_ms_max;
+    long long stat_client_processing_events; /* Calls that processed a client query buffer. */
+    long long stat_eventloop_cycles_with_clients_processing;
+    long long stat_pipeline_length_sum;     /* Commands executed per processed query buffer, summed. */
+    long long stat_pipeline_length_cnt;     /* Query buffer passes that executed at least one command. */
+    long long stat_eventloop_off_cpu_events;
+    long long stat_slow_command_off_cpu_events;
+    long long stat_cluster_incompatible_ops;
+    long long stat_net_repl_uncompressed_bytes; /* Primary: raw stream bytes sent through compression. */
+    long long stat_net_repl_decompressed_bytes; /* Replica: raw stream bytes produced by decompression. */
+    size_t stat_cluster_slot_import_peak;   /* Peak slot-import client memory. */
+    long long stat_aof_cmd_duration;        /* Microseconds spent in commands written to AOF since rewrite/load. */
+    long long stat_master_total_sync_attempts;
+    long long stat_master_current_sync_attempts;
+    long long stat_total_disconnect_time;   /* Seconds this replica spent disconnected from its primary. */
+    time_t repl_link_up_since;              /* Unix time the link with the primary came up. */
+    int eventloop_processed_clients;        /* Set when this event loop cycle processed a client. */
+    long long eventloop_cpu_start_ns;       /* Thread CPU time at event loop wake. */
+    long long eventloop_wall_start_ns;      /* Monotonic time at event loop wake. */
     int lazy_expire_disabled;     /* If > 0, don't trigger lazy expire */
     int active_defrag_enabled;
     int skip_checksum_validation;                /* Disable checksum validation for RDB and RESTORE payload. */
@@ -2589,6 +2670,9 @@ struct valkeyServer {
     int hotkeys_top_k;               /* Number of top keys to track (Space-Saving K); 0 disables detection. */
     int hotkeys_window_seconds;      /* Length of the QPS accounting window in seconds. */
     struct spaceSavingManager *hotkeys_manager;
+    int hotkeys_session_active;      /* HOTKEYS START session is collecting. */
+    int hotkeys_session_stopped;     /* A session was stopped: keep data, record nothing. */
+    monotime hotkeys_session_end_us; /* DURATION end of the session, 0 = until STOP. */
 };
 
 #define MAX_KEYS_BUFFER 256
@@ -3043,6 +3127,24 @@ typedef struct clusterScanCtx {
  *----------------------------------------------------------------------------*/
 
 extern struct valkeyServer server;
+
+/* Record a new used-memory peak and the time it was reached. */
+static inline void updatePeakMemory(size_t used) {
+    if (used > server.stat_peak_memory) {
+        server.stat_peak_memory = used;
+        server.stat_peak_memory_time = server.unixtime;
+    }
+}
+/* Record the outcome of an RDB save and count consecutive failures. */
+static inline void rdbSetSaveStatus(int status) {
+    server.lastbgsave_status = status;
+    if (status == C_OK)
+        server.stat_rdb_saves_consecutive_failures = 0;
+    else
+        server.stat_rdb_saves_consecutive_failures++;
+}
+void offCpuCycleBegin(void);
+int offCpuCurrentCycleExceeded(void);
 
 static inline bool onServerMainThread(void) {
     return pthread_equal(server.main_thread_id, pthread_self()) != 0;
@@ -3504,6 +3606,37 @@ void addRdbReplicaToPsyncWait(client *replica);
 void initClientReplicationData(client *c);
 void freeClientReplicationData(client *c);
 ssize_t replDecodeToQueryBuf(client *primary, const void *wire_buf, size_t wire_len, size_t output_budget);
+void replicationNoteLinkUp(void);
+void himportFreeClientState(client *c);
+int blessIsBlessed(serverDb *db, const_sds key);
+unsigned long long blessTotalKeys(void);
+int blessSetFlag(serverDb *db, const_sds key, int on);
+void blessOnKeyDeleted(serverDb *db, robj *key);
+void blessEmptyDb(serverDb *db);
+void blessFreeDb(serverDb *db);
+int blessRdbSave(rio *rdb);
+int blessRdbLoadAux(serverDb **dbarray, robj *auxkey, robj *auxval);
+int blessRewriteAppendOnlyFile(rio *aof, serverDb *db);
+robj *setMemberExpireOnLookup(serverDb *db, robj *key, robj *val);
+void setMemberExpireForget(serverDb *db, robj *key, sds member);
+void setMemberExpireMove(serverDb *db, robj *src, robj *dst, sds member);
+int setMemberExpireKeyHasAny(serverDb *db, robj *key);
+unsigned long long setMemberExpireCount(void);
+void setMemberExpireOnKeyDeleted(serverDb *db, robj *key);
+void setMemberExpireEmptyDb(serverDb *db);
+void setMemberExpireFreeDb(serverDb *db);
+void setMemberExpireCron(void);
+int setMemberExpireRdbSave(rio *rdb);
+int setMemberExpireRdbLoadAux(serverDb **dbarray, robj *auxkey, robj *auxval);
+int setMemberExpireRewriteAppendOnlyFile(rio *aof, serverDb *db);
+void streamIdmpRdbBegin(void);
+void streamIdmpRdbNoteKey(int dbid, robj *key, robj *val);
+int streamIdmpRdbSave(rio *rdb);
+int streamIdmpRdbLoadAux(serverDb **dbarray, robj *auxkey, robj *auxval);
+void xcfgsetCommand(client *c);
+void xidmprecordCommand(client *c);
+void xnackCommand(client *c);
+void replicationNoteLinkDown(void);
 bool replStreamHasPendingDecode(void);
 void replicaReceiveRDBFromPrimaryToDisk(connection *conn, int is_dual_channel);
 sds replicationSendAuth(connection *conn, const char *user, size_t user_len, const char *pass, size_t pass_len);
@@ -3549,6 +3682,7 @@ void restartAOFAfterSYNC(void);
 void aofLoadManifestFromDisk(void);
 void aofOpenIfNeededOnServerStart(void);
 void aofManifestFree(aofManifest *am);
+aofManifest *aofLoadManifestFromFile(sds am_filepath);
 int aofDelHistoryFiles(void);
 int aofRewriteLimited(void);
 int rewriteSlotToAppendOnlyFileRio(rio *aof, int db_num, int hashslot, size_t *key_count);
@@ -3824,6 +3958,7 @@ sds setTypeNextObject(setTypeIterator *si);
 int setTypeRandomElement(robj *setobj, char **str, size_t *len, int64_t *llele);
 unsigned long setTypeSize(const robj *subject);
 void setTypeConvert(robj *subject, int enc);
+void setTypeMaybeConvert(robj *set, size_t size_hint);
 int setTypeConvertAndExpand(robj *setobj, int enc, unsigned long cap, int panic);
 robj *setTypeDup(robj *o);
 
@@ -3892,6 +4027,8 @@ void phprefixesCommand(client *c);
 void phdelprefixCommand(client *c);
 void phscanCommand(client *c);
 void phcardCommand(client *c);
+void phpathcountCommand(client *c);
+void phpathdelCommand(client *c);
 
 /* Pub / Sub */
 int pubsubUnsubscribeAllChannels(client *c, int notify);
@@ -4064,6 +4201,10 @@ void cmoHybridForgetDb(int dbnum);
 void cmoHybridDrainPending(void);
 robj *cmoHybridPromote(serverDb *db, robj *key, robj *val);
 int cmoHybridIsSpilled(const robj *obj);
+int cmoHybridIsSpilledObject(const robj *obj);
+int cmoHybridSpilledType(const robj *obj);
+robj *cmoHybridMaterializeObject(const robj *obj);
+void cmoHybridCron(void);
 sds cmoHybridMaterialize(const robj *obj);
 sds cmoHybridCatInfo(sds info);
 void cmoTtlSegOnExpire(serverDb *db, robj *key, long long when_ms);
@@ -4336,6 +4477,33 @@ void spopCommand(client *c);
 void srandmemberCommand(client *c);
 void sinterCommand(client *c);
 void sinterCardCommand(client *c);
+void sdiffCardCommand(client *c);
+void sunionCardCommand(client *c);
+void zmoveCommand(client *c);
+void bzmoveCommand(client *c);
+void zmovememberCommand(client *c);
+void lmovemCommand(client *c);
+void blmovemCommand(client *c);
+void bitconvertCommand(client *c);
+void bitroaropCommand(client *c);
+void bitrangeintarrayCommand(client *c);
+void digestCommand(client *c);
+void himportCommand(client *c);
+void blessCommand(client *c);
+void backupCommand(client *c);
+void backupCron(void);
+int backupInProgress(void);
+int backupPreload(void);
+void sexpireCommand(client *c);
+void spexpireCommand(client *c);
+void sexpireatCommand(client *c);
+void spexpireatCommand(client *c);
+void sttlCommand(client *c);
+void spttlCommand(client *c);
+void sexpiretimeCommand(client *c);
+void spexpiretimeCommand(client *c);
+void spersistCommand(client *c);
+void saddexCommand(client *c);
 void sinterstoreCommand(client *c);
 void sunionCommand(client *c);
 void sunionstoreCommand(client *c);
@@ -4561,6 +4729,10 @@ void failoverCommand(client *c);
 void hotkeysGetCommand(client *c);
 void hotkeysResetCommand(client *c);
 void hotkeysHelpCommand(client *c);
+void hotkeysStartCommand(client *c);
+void hotkeysStopCommand(client *c);
+void trimslotsCommand(client *c);
+void sflushCommand(client *c);
 
 /* Helper functions for getting database id args from argv, argc */
 int *selectDbIdArgs(robj **argv, int argc, int *count);

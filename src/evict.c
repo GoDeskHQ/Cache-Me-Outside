@@ -123,6 +123,9 @@ int evictionPoolPopulate(serverDb *db, kvstore *samplekvs, struct evictionPoolEn
         robj *o = samples[j];
         sds key = objectGetKey(o);
 
+        /* Keys protected with BLESS ... NO-EVICT are never candidates. */
+        if (blessIsBlessed(db, key)) continue;
+
         /* Calculate the idle time according to the policy. This is called
          * idle just because the code initially handled LRU, but is in fact
          * just a score where a higher score means better candidate. */
@@ -519,6 +522,9 @@ int performEvictions(void) {
                     }
                 }
                 if (!total_keys) break; /* No keys to evict. */
+                int candidates = 0;
+                for (k = 0; k < EVPOOL_SIZE; k++) candidates += (pool[k].key != NULL);
+                if (!candidates && blessTotalKeys()) break; /* Only protected keys were sampled. */
 
                 /* Go backward from best to worst element to evict. */
                 for (k = EVPOOL_SIZE - 1; k >= 0; k--) {
@@ -572,8 +578,15 @@ int performEvictions(void) {
                 }
                 int slot = kvstoreGetFairRandomHashtableIndex(kvs);
                 if (slot == KVSTORE_INDEX_NOT_FOUND) continue; /* No keys in this DB. */
-                void *entry;
-                if (kvstoreHashtableRandomEntry(kvs, slot, &entry)) {
+                void *entry = NULL;
+                int tries = blessTotalKeys() ? 16 : 1;
+                while (tries-- && kvstoreHashtableRandomEntry(kvs, slot, &entry) &&
+                       blessIsBlessed(db, objectGetKey((robj *)entry))) {
+                    entry = NULL;
+                    slot = kvstoreGetFairRandomHashtableIndex(kvs);
+                    if (slot == KVSTORE_INDEX_NOT_FOUND) break;
+                }
+                if (entry && slot != KVSTORE_INDEX_NOT_FOUND) {
                     bestkey = objectGetKey((robj *)entry);
                     bestdbid = j;
                     bestslot = slot;
@@ -628,6 +641,12 @@ int performEvictions(void) {
     result = (isEvictionProcRunning) ? EVICT_RUNNING : EVICT_OK;
 
 cant_free:
+    if (result == EVICT_FAIL && blessTotalKeys() &&
+        mem_reported <= server.maxmemory + server.maxmemory / 4) {
+        /* Only protected keys are left to evict. Allow writes until used
+         * memory passes 1.25 x maxmemory (BLESS ... NO-EVICT). */
+        result = EVICT_OK;
+    }
     if (result == EVICT_FAIL) {
         /* At this point, we have run out of evictable items.  It's possible
          * that some items are being freed in the lazyfree thread.  Perform a

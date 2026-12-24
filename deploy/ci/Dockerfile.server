@@ -3,6 +3,8 @@
 #   docker build -f deploy/ci/Dockerfile.server --target build .
 #   docker build -f deploy/ci/Dockerfile.server --target provider .
 #   docker build -f deploy/ci/Dockerfile.server --target tcl .
+#   docker build -f deploy/ci/Dockerfile.server --target tcl-cmo .
+#   docker build -f deploy/ci/Dockerfile.server --target unit .
 #   docker build -f deploy/ci/Dockerfile.server --target cmod .
 #   docker build -f deploy/ci/Dockerfile.server --target cmod-web-smoke .
 FROM debian:bookworm AS base
@@ -50,6 +52,45 @@ RUN ./runtest --dump-logs \
         --single unit/info \
         --single unit/shutdown \
         --single unit/cluster/slot-ownership
+
+# Every Cache Me Outside engine and module suite that the subset above does not
+# run: hybrid storage, TTL segments, warm restart, CRDT, forkless snapshots,
+# tiering, path hash, the CMO commands, set-member expiry, BACKUP, and the
+# time-series, array, probabilistic and vector-set modules (built by `make`).
+# Keep this list in step with new tests/unit/cmo-*.tcl files.
+FROM build AS tcl-cmo
+RUN ./modules/timeseries/chunk_test \
+    && ./runtest --dump-logs \
+        --single unit/cmo-hybrid \
+        --single unit/cmo-hybrid-types \
+        --single unit/cmo-ttlseg \
+        --single unit/cmo-warm \
+        --single unit/cmo-config-info \
+        --single unit/cmo-commands-b2 \
+        --single unit/cmo-commands-b3 \
+        --single unit/cmo-commands-b4 \
+        --single unit/cmo-set-expire \
+        --single unit/cmo-backup \
+        --single unit/cmo-upstream-aliases \
+        --single unit/crdt \
+        --single unit/forkless-snapshot \
+        --single unit/tiering \
+        --single unit/type/path_hash \
+        --single unit/cluster/path_hash \
+        --single unit/cluster/cmo-slot-commands \
+        --single unit/timeseries \
+        --single unit/cmo-timeseries-b7 \
+        --single unit/cmo-array \
+        --single unit/cmo-probabilistic \
+        --single unit/cmo-vectorset
+
+# Engine unit tests (GoogleTest, src/unit). googletest comes from the Debian
+# packages, found by src/unit/Makefile through pkg-config.
+FROM build AS unit
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends libgtest-dev libgmock-dev \
+    && rm -rf /var/lib/apt/lists/* \
+    && make -C src test-unit
 
 # Go: cmod control plane, the cmo CLI and cmo-agent. vet, race-enabled unit and
 # integration tests, static builds.

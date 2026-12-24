@@ -34,7 +34,7 @@ verify_static() {
         exit 1
     fi
     grep -q 'cmo-server-modules' .github/workflows/cmo-release.yml
-    grep -q 'timeseries)' deploy/docker-entrypoint.sh
+    grep -Eq '^[[:space:]]*timeseries(\|[a-z]+)*\)' deploy/docker-entrypoint.sh
     grep -q 'vector)' deploy/docker-entrypoint.sh
 
     # Verify entrypoint module-resolution & deduplication logic in a temp sandbox.

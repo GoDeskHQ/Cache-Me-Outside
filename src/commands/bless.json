@@ -1,0 +1,12 @@
+{
+    "BLESS": {
+        "summary": "A container for commands that protect keys from eviction.",
+        "complexity": "Depends on subcommand.",
+        "group": "generic",
+        "since": "9.2.0",
+        "arity": -2,
+        "acl_categories": [
+            "SLOW"
+        ]
+    }
+}

@@ -1,0 +1,32 @@
+{
+    "PREPARE": {
+        "summary": "Defines an ordered list of field names on this connection.",
+        "complexity": "O(N^2) where N is the number of fields (duplicate check).",
+        "group": "hash",
+        "since": "9.2.0",
+        "arity": -4,
+        "container": "HIMPORT",
+        "function": "himportCommand",
+        "command_flags": [
+            "DENYOOM"
+        ],
+        "acl_categories": [
+            "HASH",
+            "SLOW"
+        ],
+        "reply_schema": {
+            "const": "OK"
+        },
+        "arguments": [
+            {
+                "name": "fieldset",
+                "type": "string"
+            },
+            {
+                "name": "field",
+                "type": "string",
+                "multiple": true
+            }
+        ]
+    }
+}

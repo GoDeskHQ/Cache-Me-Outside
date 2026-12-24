@@ -41,4 +41,6 @@ Do not put this port on the public Internet. If you set `CMO_BIND_ADDRESS` to a 
 
 ## What is not in this setup
 
-TLS is not enabled. There is one app user, not one user per service. See [roadmap](roadmap.md) for proposals that are not implemented.
+TLS is available but off by default. Set `CMO_TLS_CERT`, `CMO_TLS_KEY` and `CMO_TLS_CA` to turn it on (`CMO_TLS_PORT`, default 6380). Add `CMO_TLS_ONLY=yes` to close the plaintext port and `CMO_TLS_MTLS=yes` to require client certificates. Replication and the cluster bus then use TLS as well. `deploy/tls-gen.sh` creates a private CA and certificates for testing.
+
+The default setup still has one shared app user. For one credential per client, create scoped, expiring keys with `deploy/api-key.sh create --scope ro|rw` (each key is its own ACL user and can be revoked alone). Replication, Sentinel and cluster tooling run as their own users when `CMO_REPL_USER`, `CMO_SENTINEL_USER` and `CMO_CLUSTER_USER` are set. `deploy/acl-audit.sh` records ACL denials. See [roadmap](roadmap.md) for what is still open.

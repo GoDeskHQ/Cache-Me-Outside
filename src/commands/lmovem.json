@@ -1,0 +1,156 @@
+{
+    "LMOVEM": {
+        "summary": "Pops one or more elements from a list and pushes them to another list, one by one or as a block.",
+        "complexity": "O(N) where N is the number of elements moved.",
+        "group": "list",
+        "since": "9.2.0",
+        "arity": -5,
+        "function": "lmovemCommand",
+        "command_flags": [
+            "WRITE",
+            "DENYOOM"
+        ],
+        "acl_categories": [
+            "LIST",
+            "SLOW",
+            "WRITE"
+        ],
+        "key_specs": [
+            {
+                "flags": [
+                    "RW",
+                    "ACCESS",
+                    "DELETE"
+                ],
+                "begin_search": {
+                    "index": {
+                        "pos": 1
+                    }
+                },
+                "find_keys": {
+                    "range": {
+                        "lastkey": 0,
+                        "step": 1,
+                        "limit": 0
+                    }
+                }
+            },
+            {
+                "flags": [
+                    "RW",
+                    "INSERT"
+                ],
+                "begin_search": {
+                    "index": {
+                        "pos": 2
+                    }
+                },
+                "find_keys": {
+                    "range": {
+                        "lastkey": 0,
+                        "step": 1,
+                        "limit": 0
+                    }
+                }
+            }
+        ],
+        "reply_schema": {
+            "oneOf": [
+                {
+                    "description": "Moved elements in destination order.",
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    }
+                },
+                {
+                    "description": "The request could not be satisfied (EXACTLY) or the timeout expired.",
+                    "type": "null"
+                }
+            ]
+        },
+        "arguments": [
+            {
+                "name": "source",
+                "type": "key",
+                "key_spec_index": 0
+            },
+            {
+                "name": "destination",
+                "type": "key",
+                "key_spec_index": 1
+            },
+            {
+                "name": "wherefrom",
+                "type": "oneof",
+                "arguments": [
+                    {
+                        "name": "left",
+                        "type": "pure-token",
+                        "token": "LEFT"
+                    },
+                    {
+                        "name": "right",
+                        "type": "pure-token",
+                        "token": "RIGHT"
+                    }
+                ]
+            },
+            {
+                "name": "whereto",
+                "type": "oneof",
+                "arguments": [
+                    {
+                        "name": "left",
+                        "type": "pure-token",
+                        "token": "LEFT"
+                    },
+                    {
+                        "name": "right",
+                        "type": "pure-token",
+                        "token": "RIGHT"
+                    }
+                ]
+            },
+            {
+                "name": "howmany",
+                "type": "block",
+                "optional": true,
+                "arguments": [
+                    {
+                        "name": "selector",
+                        "type": "oneof",
+                        "arguments": [
+                            {
+                                "name": "count",
+                                "type": "integer",
+                                "token": "COUNT"
+                            },
+                            {
+                                "name": "exactly",
+                                "type": "integer",
+                                "token": "EXACTLY"
+                            }
+                        ]
+                    },
+                    {
+                        "name": "ordering",
+                        "type": "oneof",
+                        "arguments": [
+                            {
+                                "name": "obo",
+                                "type": "pure-token",
+                                "token": "OBO"
+                            },
+                            {
+                                "name": "bulk",
+                                "type": "pure-token",
+                                "token": "BULK"
+                            }
+                        ]
+                    }
+                ]
+            }
+        ]
+    }
+}

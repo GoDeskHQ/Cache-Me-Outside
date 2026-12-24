@@ -52,7 +52,8 @@ Architecture: ${arch}
 Maintainer: GoDesk Cache-Me-Outside <cache-me-outside@users.noreply.github.com>
 Depends: adduser
 Description: Cache-Me-Outside cache server
- Valkey fork packaged for Debian and Ubuntu virtual machines.
+ Cache Me Outside server engine from GoDesk, packaged for Debian and Ubuntu
+ virtual machines.
  The default process bind is 127.0.0.1. Passwords are not included.
 EOF
 

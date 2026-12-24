@@ -39,5 +39,6 @@ void clusterCleanSlotImportsBeforeLoad(void);
 void clusterCleanSlotImportsAfterLoad(void);
 int clusterRDBSaveSlotImports(rio *rdb, int rdbver);
 int clusterRDBLoadSlotImport(rio *rdb);
+void clusterCommandMigration(client *c);
 
 #endif /* __CLUSTER_MIGRATESLOTS_H */

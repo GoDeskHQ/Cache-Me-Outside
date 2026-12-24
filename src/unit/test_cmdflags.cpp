@@ -28,7 +28,7 @@ TEST_F(CmdFlagsTest, TestWriteFirstkeyOnly) {
      *   - new commands are not mistakenly detected as write firstkey only
      *   - commands which should be write firstkey only are detected. */
     const char *const writeFirstkeyCommands[] = {
-        "bitop", "geosearchstore", "pfmerge", "sdiffstore", "sinterstore",
+        "bitop", "bitroarop", "geosearchstore", "pfmerge", "sdiffstore", "sinterstore",
         "sunionstore", "zdiffstore", "zinterstore", "zrangestore", "zunionstore"};
     int expectedCount = sizeof(writeFirstkeyCommands) / sizeof(char *);
 

@@ -552,6 +552,12 @@ ENGINE_SERVER_OBJ = \
     cmo_hybrid.o \
     cmo_ttlseg.o \
     cmo_disk.o \
+    cmo_digest.o \
+    bless.o \
+    t_set_expire.o \
+    backup.o \
+    himport.o \
+    t_stream_idmp.o \
     db.o \
     debug.o \
     defrag.o \

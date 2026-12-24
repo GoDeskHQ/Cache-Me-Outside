@@ -83,6 +83,18 @@ To upgrade LZ4:
 4. Verify that the `LZ4_VERSION_*` macros in `lz4.h` match the imported release
    and update the version in the dependency summary above.
 
+xxHash
+------
+
+`deps/xxhash/xxhash.h` is the unmodified single-header xxHash v0.8.3 release
+(BSD-2-Clause, see `deps/xxhash/LICENSE`). It provides XXH3 for the `DIGEST`
+command and is compiled inline only in `src/cmo_digest.c` (`XXH_INLINE_ALL`), so
+its symbols stay private and do not clash with the older xxHash inside LZ4.
+
+To upgrade: replace `xxhash.h` and `LICENSE` with the files from the new release
+tag of https://github.com/Cyan4973/xxHash and run the `DIGEST` tests
+(`tests/unit/cmo-commands-b2.tcl`).
+
 Lua
 ---
 

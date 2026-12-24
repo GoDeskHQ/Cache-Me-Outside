@@ -82,6 +82,7 @@ stream *streamNew(void) {
     s->max_deleted_entry_id.ms = 0;
     s->entries_added = 0;
     s->cgroups = NULL; /* Created on demand to save memory when not used. */
+    s->idmp = NULL;
     return s;
 }
 
@@ -89,6 +90,7 @@ stream *streamNew(void) {
 void freeStream(stream *s) {
     raxFreeWithCallback(s->rax, lpFreeVoid);
     if (s->cgroups) raxFreeWithCallback(s->cgroups, streamFreeCGVoid);
+    streamIdmpFree(s);
     zfree(s);
 }
 
@@ -666,6 +668,8 @@ typedef struct {
     int id_given;    /* Was an ID different than "*" specified? for XADD only. */
     int seq_given;   /* Was an ID different than "ms-*" specified? for XADD only. */
     int no_mkstream; /* if set to 1 do not create new stream */
+    int idmp_pid_idx;  /* argv index of the IDMP / IDMPAUTO producer id, 0 if absent */
+    int idmp_iid_idx;  /* argv index of the IDMP iid, 0 for IDMPAUTO */
 
     /* XADD + XTRIM common options */
     int trim_strategy;         /* TRIM_STRATEGY_* */
@@ -681,7 +685,16 @@ typedef struct {
     long long maxlen; /* After trimming, leave stream at this length . */
     /* TRIM_STRATEGY_MINID options */
     streamID minid; /* Trim by ID (No stream entries with ID < 'minid' will remain) */
+    /* Reference policy for consumer-group PELs (XADD / XTRIM). */
+    int ref_policy;   /* STREAM_TRIM_KEEPREF, STREAM_TRIM_DELREF or STREAM_TRIM_ACKED */
+    int has_ceiling;  /* ACKED: never trim entries with ID >= ceiling */
+    streamID ceiling;
 } streamAddTrimArgs;
+
+#define STREAM_TRIM_KEEPREF 0 /* trim, keep PEL references (default) */
+#define STREAM_TRIM_DELREF 1  /* trim and drop references from every PEL */
+#define STREAM_TRIM_ACKED 2   /* trim only entries delivered to and acknowledged by every group */
+static int64_t streamTrimWithPolicy(stream *s, streamAddTrimArgs *args);
 
 #define TRIM_STRATEGY_NONE 0
 #define TRIM_STRATEGY_MAXLEN 1
@@ -719,7 +732,7 @@ int64_t streamTrim(stream *s, streamAddTrimArgs *args) {
 
     if (trim_strategy == TRIM_STRATEGY_NONE) return 0;
     if (trim_strategy == TRIM_STRATEGY_MAXLEN && s->length <= maxlen) return 0;
-    if (trim_strategy == TRIM_STRATEGY_MAXLEN && maxlen == 0 && !approx && limit == 0) {
+    if (trim_strategy == TRIM_STRATEGY_MAXLEN && maxlen == 0 && !approx && limit == 0 && !args->has_ceiling) {
         int64_t deleted = s->length;
         raxFreeWithCallback(s->rax, lpFreeVoid);
         s->rax = raxNew();
@@ -758,6 +771,13 @@ int64_t streamTrim(stream *s, streamAddTrimArgs *args) {
 
             /* We can remove the entire node id its last ID < 'id' */
             remove_node = streamCompareID(&last_id, id) < 0;
+        }
+        if (args->has_ceiling) {
+            /* ACKED: the whole node must also lie below the ceiling. */
+            streamDecodeID(ri.key, &primary_id);
+            streamID last_id = {0, 0};
+            lpGetEdgeStreamID(lp, 0, &primary_id, &last_id);
+            if (remove_node) remove_node = streamCompareID(&last_id, &args->ceiling) < 0;
         }
 
         if (remove_node) {
@@ -802,8 +822,8 @@ int64_t streamTrim(stream *s, streamAddTrimArgs *args) {
             int64_t seq_delta = lpGetInteger(p);
             p = lpNext(lp, p); /* Skip ID seq delta */
 
-            streamID currid = {0}; /* For MINID */
-            if (trim_strategy == TRIM_STRATEGY_MINID) {
+            streamID currid = {0}; /* For MINID and the ACKED ceiling */
+            if (trim_strategy == TRIM_STRATEGY_MINID || args->has_ceiling) {
                 currid.ms = primary_id.ms + ms_delta;
                 currid.seq = primary_id.seq + seq_delta;
             }
@@ -816,6 +836,7 @@ int64_t streamTrim(stream *s, streamAddTrimArgs *args) {
                  * tree is sorted, no point of continuing. */
                 stop = streamCompareID(&currid, id) >= 0;
             }
+            if (!stop && args->has_ceiling) stop = streamCompareID(&currid, &args->ceiling) >= 0;
             if (stop) break;
 
             if (flags & STREAM_ITEM_FLAG_SAMEFIELDS) {
@@ -975,8 +996,21 @@ static int streamParseAddOrTrimArgsOrReply(client *c, streamAddTrimArgs *args, i
             args->limit_arg_idx = i; /* Remember LIMIT position so the rewrite path
                                       * can drop the two-arg LIMIT option entirely. */
             i++;
+        } else if (!strcasecmp(opt, "keepref")) {
+            args->ref_policy = STREAM_TRIM_KEEPREF;
+        } else if (!strcasecmp(opt, "delref")) {
+            args->ref_policy = STREAM_TRIM_DELREF;
+        } else if (!strcasecmp(opt, "acked")) {
+            args->ref_policy = STREAM_TRIM_ACKED;
         } else if (xadd && !strcasecmp(opt, "nomkstream")) {
             args->no_mkstream = 1;
+        } else if (xadd && !strcasecmp(opt, "idmp") && moreargs >= 2 && !args->idmp_pid_idx) {
+            args->idmp_pid_idx = i + 1;
+            args->idmp_iid_idx = i + 2;
+            i += 2;
+        } else if (xadd && !strcasecmp(opt, "idmpauto") && moreargs && !args->idmp_pid_idx) {
+            args->idmp_pid_idx = i + 1;
+            i++;
         } else if (xadd) {
             /* If we are here is a syntax error or a valid ID. */
             if (streamParseStrictIDOrReply(c, c->argv[i], &args->id, 0, &args->seq_given) != C_OK) return -1;
@@ -2112,11 +2146,39 @@ void xaddCommand(client *c) {
         return;
     }
 
+    /* IDMP / IDMPAUTO need an automatic ID (replicated XADDs carry the ID). */
+    sds idmp_pid = NULL, idmp_iid = NULL;
+    if (parsed_args.idmp_pid_idx) {
+        if (parsed_args.id_given && !mustObeyClient(c)) {
+            addReplyError(c, "IDMP and IDMPAUTO can only be used with an automatic ID (*)");
+            return;
+        }
+        idmp_pid = objectGetVal(c->argv[parsed_args.idmp_pid_idx]);
+        if (sdslen(idmp_pid) == 0 ||
+            (parsed_args.idmp_iid_idx && sdslen(objectGetVal(c->argv[parsed_args.idmp_iid_idx])) == 0)) {
+            addReplyError(c, "IDMP producer id and idempotent id must not be empty");
+            return;
+        }
+    }
+
     /* Lookup the stream at key. */
     robj *o;
     stream *s;
     if ((o = streamTypeLookupWriteOrCreate(c, c->argv[1], parsed_args.no_mkstream)) == NULL) return;
     s = objectGetVal(o);
+
+    if (idmp_pid) {
+        idmp_iid = parsed_args.idmp_iid_idx ? sdsdup(objectGetVal(c->argv[parsed_args.idmp_iid_idx]))
+                                            : streamIdmpAutoIid(c->argv + field_pos, c->argc - field_pos);
+        streamID prev;
+        if (streamIdmpLookup(s, idmp_pid, idmp_iid, &prev)) {
+            /* Already added: reply with the original entry, change nothing. */
+            streamIdmpNoteDuplicate(s);
+            sdsfree(idmp_iid);
+            addReplyStreamID(c, &prev);
+            return;
+        }
+    }
 
     /* Return ASAP if the stream has reached the last possible ID */
     if (s->last_id.ms == UINT64_MAX && s->last_id.seq == UINT64_MAX) {
@@ -2131,6 +2193,7 @@ void xaddCommand(client *c) {
     if (streamAppendItem(s, c->argv + field_pos, (c->argc - field_pos) / 2, &id,
                          parsed_args.id_given ? &parsed_args.id : NULL, parsed_args.seq_given) == C_ERR) {
         serverAssert(errno != 0);
+        sdsfree(idmp_iid);
         if (errno == EDOM)
             addReplyError(c, "The ID specified in XADD is equal or smaller than "
                              "the target stream top item");
@@ -2139,6 +2202,10 @@ void xaddCommand(client *c) {
         return;
     }
     sds replyid = createStreamIDString(&id);
+    if (idmp_pid) {
+        streamIdmpRecordAdded(s, idmp_pid, idmp_iid, &id);
+        sdsfree(idmp_iid);
+    }
 
     notifyKeyspaceEvent(NOTIFY_STREAM, "xadd", c->argv[1], c->db->id);
     server.dirty++;
@@ -2146,7 +2213,7 @@ void xaddCommand(client *c) {
 
     /* Trim if needed. */
     if (parsed_args.trim_strategy != TRIM_STRATEGY_NONE) {
-        if (streamTrim(s, &parsed_args)) {
+        if (streamTrimWithPolicy(s, &parsed_args)) {
             notifyKeyspaceEvent(NOTIFY_STREAM, "xtrim", c->argv[1], c->db->id);
         }
         if (parsed_args.approx_trim) {
@@ -2268,6 +2335,7 @@ void xlenCommand(client *c) {
 void xreadCommand(client *c) {
     mstime_t timeout = -1; /* -1 means, no BLOCK argument given. */
     long long count = 0;
+    long long maxcount = 0; /* MAXCOUNT: cap on entries across all streams, 0 = none */
     int streams_count = 0;
     int streams_arg = 0;
     int noack = 0; /* True if NOACK option was specified. */
@@ -2289,6 +2357,13 @@ void xreadCommand(client *c) {
             i++;
             if (getLongLongFromObjectOrReply(c, c->argv[i], &count, NULL) != C_OK) return;
             if (count < 0) count = 0;
+        } else if (!strcasecmp(o, "MAXCOUNT") && moreargs) {
+            i++;
+            if (getLongLongFromObjectOrReply(c, c->argv[i], &maxcount, NULL) != C_OK) return;
+            if (maxcount <= 0) {
+                addReplyError(c, "MAXCOUNT must be a positive integer");
+                return;
+            }
         } else if (!strcasecmp(o, "STREAMS") && moreargs) {
             streams_arg = i + 1;
             streams_count = (c->argc - streams_arg);
@@ -2330,6 +2405,11 @@ void xreadCommand(client *c) {
         addReplyErrorObject(c, shared.syntaxerr);
         return;
     }
+    if (maxcount && count && maxcount < count) {
+        addReplyError(c, "MAXCOUNT must be greater than or equal to COUNT");
+        return;
+    }
+    long long remaining = maxcount; /* MAXCOUNT: entries left across all streams */
 
     /* If the user specified XREADGROUP then it must also
      * provide the GROUP option. */
@@ -2426,6 +2506,7 @@ void xreadCommand(client *c) {
     size_t arraylen = 0;
     void *arraylen_ptr = NULL;
     for (int i = 0; i < streams_count; i++) {
+        if (maxcount && remaining <= 0) break; /* MAXCOUNT reached */
         robj *o = lookupKeyRead(c->db, c->argv[streams_arg + i]);
         if (o == NULL) continue;
         stream *s = objectGetVal(o);
@@ -2491,7 +2572,10 @@ void xreadCommand(client *c) {
             int flags = 0;
             if (noack) flags |= STREAM_RWR_NOACK;
             if (serve_history) flags |= STREAM_RWR_HISTORY;
-            size_t delivered = streamReplyWithRange(c, s, &start, NULL, count, 0, groups ? groups[i] : NULL, consumer, flags, &spi);
+            long long take = count;
+            if (maxcount && (take == 0 || take > remaining)) take = remaining;
+            size_t delivered = streamReplyWithRange(c, s, &start, NULL, take, 0, groups ? groups[i] : NULL, consumer, flags, &spi);
+            if (maxcount) remaining -= (long long)delivered;
             if (groups && delivered > 0) {
                 server.dirty++;
                 modified_stream = 1;
@@ -4017,7 +4101,7 @@ void xtrimCommand(client *c) {
     stream *s = objectGetVal(o);
 
     /* Perform the trimming. */
-    int64_t deleted = streamTrim(s, &parsed_args);
+    int64_t deleted = streamTrimWithPolicy(s, &parsed_args);
     if (deleted) {
         notifyKeyspaceEvent(NOTIFY_STREAM, "xtrim", c->argv[1], c->db->id);
         if (parsed_args.approx_trim) {
@@ -4076,7 +4160,7 @@ void xinfoReplyWithStreamInfo(client *c, stream *s) {
         }
     }
 
-    addReplyMapLen(c, full ? 9 : 10);
+    addReplyMapLen(c, full ? 9 : 10 + streamIdmpInfoFieldCount(s));
     addReplyBulkCString(c, "length");
     addReplyLongLong(c, s->length);
     addReplyBulkCString(c, "radix-tree-keys");
@@ -4094,6 +4178,7 @@ void xinfoReplyWithStreamInfo(client *c, stream *s) {
 
     if (!full) {
         /* XINFO STREAM <key> */
+        streamIdmpReplyInfo(c, s);
 
         addReplyBulkCString(c, "groups");
         addReplyLongLong(c, s->cgroups ? raxSize(s->cgroups) : 0);
@@ -4470,4 +4555,175 @@ int streamValidateListpackIntegrity(unsigned char *lp, size_t size, uint64_t *va
     if (live_records != (uint64_t)declared_live || deleted_records != (uint64_t)declared_deleted) return 0;
 
     return 1;
+}
+
+/* XNACK key group <SILENT | FAIL | FATAL> IDS numids id [id ...] [RETRYCOUNT count] [FORCE]
+ *
+ * Hands pending entries back to the group without acknowledging them, so any
+ * consumer can claim them at once: the last delivery time is reset, which
+ * makes the entry claimable by XCLAIM / XAUTOCLAIM whatever their min-idle-time.
+ * The delivery counter is decreased by one (SILENT), kept (FAIL) or set to
+ * the maximum (FATAL); RETRYCOUNT sets it explicitly. The entry keeps its
+ * last owner until it is claimed. IDs that are not pending are ignored.
+ * Replies with the number of entries released. */
+void xnackCommand(client *c) {
+    int mode;
+    char *m = objectGetVal(c->argv[3]);
+    if (!strcasecmp(m, "SILENT"))
+        mode = 0;
+    else if (!strcasecmp(m, "FAIL"))
+        mode = 1;
+    else if (!strcasecmp(m, "FATAL"))
+        mode = 2;
+    else {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    if (strcasecmp(objectGetVal(c->argv[4]), "IDS")) {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    long numids;
+    if (getRangeLongFromObjectOrReply(c, c->argv[5], 1, LONG_MAX, &numids, "numids should be greater than 0") != C_OK)
+        return;
+    if (numids > c->argc - 6) {
+        addReplyError(c, "Number of IDs can't be greater than number of args");
+        return;
+    }
+    long long retrycount = -1;
+    for (int j = 6 + numids; j < c->argc; j++) {
+        char *opt = objectGetVal(c->argv[j]);
+        if (!strcasecmp(opt, "RETRYCOUNT") && j + 1 < c->argc) {
+            if (getLongLongFromObjectOrReply(c, c->argv[++j], &retrycount, NULL) != C_OK) return;
+            if (retrycount < 0) {
+                addReplyError(c, "RETRYCOUNT can't be negative");
+                return;
+            }
+        } else if (!strcasecmp(opt, "FORCE")) {
+            addReplyError(c, "FORCE is not supported");
+            return;
+        } else {
+            addReplyErrorObject(c, shared.syntaxerr);
+            return;
+        }
+    }
+
+    streamID *ids = zmalloc(sizeof(streamID) * numids);
+    for (long j = 0; j < numids; j++) {
+        if (streamParseStrictIDOrReply(c, c->argv[6 + j], &ids[j], 0, NULL) != C_OK) {
+            zfree(ids);
+            return;
+        }
+    }
+
+    streamCG *group = NULL;
+    robj *o = lookupKeyWrite(c->db, c->argv[1]);
+    if (o) {
+        if (checkType(c, o, OBJ_STREAM)) {
+            zfree(ids);
+            return;
+        }
+        group = streamLookupCG(objectGetVal(o), objectGetVal(c->argv[2]));
+    }
+    long released = 0;
+    for (long j = 0; group && j < numids; j++) {
+        unsigned char buf[sizeof(streamID)];
+        streamEncodeID(buf, &ids[j]);
+        void *result;
+        if (!raxFind(group->pel, buf, sizeof(buf), &result)) continue;
+        streamNACK *nack = result;
+        if (retrycount >= 0)
+            nack->delivery_count = (uint64_t)retrycount;
+        else if (mode == 0 && nack->delivery_count > 0)
+            nack->delivery_count--;
+        else if (mode == 2)
+            nack->delivery_count = LLONG_MAX;
+        nack->delivery_time = 0;
+        released++;
+    }
+    zfree(ids);
+    if (released) {
+        signalModifiedKey(c, c->db, c->argv[1]);
+        server.dirty += released;
+    }
+    addReplyLongLong(c, released);
+}
+
+/* Trim honouring the reference policy of XADD / XTRIM.
+ * ACKED sets a ceiling: the smallest ID that some group still needs (its
+ * first pending entry, or the entry after its last delivered one); without
+ * groups nothing counts as acknowledged, so nothing is trimmed.
+ * DELREF removes PEL entries of every group that point below the new first
+ * entry once trimming is done. */
+static int64_t streamTrimWithPolicy(stream *s, streamAddTrimArgs *args) {
+    args->has_ceiling = 0;
+    if (args->ref_policy == STREAM_TRIM_ACKED) {
+        args->has_ceiling = 1;
+        args->ceiling.ms = 0;
+        args->ceiling.seq = 0;
+        if (s->cgroups && raxSize(s->cgroups)) {
+            int first = 1;
+            raxIterator ri;
+            raxStart(&ri, s->cgroups);
+            raxSeek(&ri, "^", NULL, 0);
+            while (raxNext(&ri)) {
+                streamCG *cg = ri.data;
+                streamID need = cg->last_id;
+                if (streamIncrID(&need) != C_OK) need = cg->last_id;
+                if (raxSize(cg->pel)) {
+                    raxIterator pi;
+                    raxStart(&pi, cg->pel);
+                    raxSeek(&pi, "^", NULL, 0);
+                    if (raxNext(&pi)) {
+                        streamID pid;
+                        streamDecodeID(pi.key, &pid);
+                        if (streamCompareID(&pid, &need) < 0) need = pid;
+                    }
+                    raxStop(&pi);
+                }
+                if (first || streamCompareID(&need, &args->ceiling) < 0) args->ceiling = need;
+                first = 0;
+            }
+            raxStop(&ri);
+        }
+    }
+
+    streamID last_before = s->last_id;
+    int64_t deleted = streamTrim(s, args);
+
+    if (deleted && args->ref_policy == STREAM_TRIM_DELREF && s->cgroups) {
+        /* Everything below the first remaining entry was trimmed (or was
+         * already gone); with an empty stream, everything up to last_id. */
+        int empty = s->length == 0;
+        streamID limit = empty ? last_before : s->first_id;
+        raxIterator ri;
+        raxStart(&ri, s->cgroups);
+        raxSeek(&ri, "^", NULL, 0);
+        while (raxNext(&ri)) {
+            streamCG *cg = ri.data;
+            list *drop = listCreate();
+            listSetFreeMethod(drop, zfree);
+            raxIterator pi;
+            raxStart(&pi, cg->pel);
+            raxSeek(&pi, "^", NULL, 0);
+            while (raxNext(&pi)) {
+                streamID *pid = zmalloc(sizeof(*pid));
+                streamDecodeID(pi.key, pid);
+                int cmp = streamCompareID(pid, &limit);
+                if (cmp > 0 || (cmp == 0 && !empty)) {
+                    zfree(pid);
+                    break;
+                }
+                listAddNodeTail(drop, pid);
+            }
+            raxStop(&pi);
+            listIter li;
+            listNode *ln;
+            listRewind(drop, &li);
+            while ((ln = listNext(&li)) != NULL) streamDeletePELEntry(cg->pel, listNodeValue(ln));
+            listRelease(drop);
+        }
+        raxStop(&ri);
+    }
+    return deleted;
 }

@@ -97,6 +97,12 @@ SPDX-FileCopyrightText = "2011-2023, Yann Collet"
 SPDX-License-Identifier = "BSD-2-Clause"
 
 [[annotations]]
+path = "deps/xxhash/**"
+precedence = "override"
+SPDX-FileCopyrightText = "2012-2021, Yann Collet"
+SPDX-License-Identifier = "BSD-2-Clause"
+
+[[annotations]]
 path = "deps/hdr_histogram/**"
 precedence = "aggregate"
 SPDX-FileCopyrightText = ["2012-2014, Gil Tene", "2014, Michael Barker", "2014, Matt Warren", "2020-2022, Redis Ltd."]
@@ -138,10 +144,116 @@ path = [
     "docs/cache-me-outside/**",
     "tests/unit/cmo-version.tcl",
     ".github/workflows/cmo-ci.yml",
-    ".github/workflows/upstream-sync.yml",
-    ".github/scripts/sync-upstream.sh",
+    ".github/workflows/cmo-extended.yml",
+    ".github/workflows/cmo-release.yml",
+    ".github/workflows-disabled/**",
 ]
 precedence = "override"
+SPDX-FileCopyrightText = "2026, GoDesk"
+SPDX-License-Identifier = "BSD-3-Clause"
+
+# GoDesk-original code outside the paths above. "aggregate" keeps any notice
+# that is already in a file (several engine files carry their own header).
+# The licence stays BSD-3-Clause, the same as the GoDesk annotation above.
+[[annotations]]
+path = [
+    # Control plane, CLIs, SDKs, tools, apps and infrastructure
+    "cmd/**",
+    "internal/**",
+    "sdk/**",
+    "tools/**",
+    "web/**",
+    "desktop/**",
+    "site/**",
+    "integration/**",
+    "terraform/**",
+    "modules/**",
+    "go.mod",
+    "go.sum",
+    "Dockerfile.modules",
+    "INTEGRATION.md",
+    "THIRD-PARTY-NOTICES.md",
+    "docs/PLAN-2026-12.md",
+    "docs/hosting-migration.md",
+    "docs/ci/**",
+    "docs/compliance/**",
+    "docs/research/**",
+    # Engine features written for Cache Me Outside
+    "src/cmo_*.c",
+    "src/cmo_*.h",
+    "src/crdt/**",
+    "src/tier/**",
+    "src/rdb_forkless.c",
+    "src/rdb_forkless.h",
+    "src/backup.c",
+    "src/bless.c",
+    "src/himport.c",
+    "src/t_set_expire.c",
+    "src/t_stream_idmp.c",
+    "src/unit/test_cmo_*.cpp",
+    # Command metadata added for Cache Me Outside commands
+    "src/commands/backup-abort.json",
+    "src/commands/backup-cleanup.json",
+    "src/commands/backup-help.json",
+    "src/commands/backup-list.json",
+    "src/commands/backup-seal.json",
+    "src/commands/backup-start.json",
+    "src/commands/backup-status.json",
+    "src/commands/backup.json",
+    "src/commands/bitconvert.json",
+    "src/commands/bitrangeintarray.json",
+    "src/commands/bitroarop.json",
+    "src/commands/bless-clear.json",
+    "src/commands/bless-get.json",
+    "src/commands/bless-scan.json",
+    "src/commands/bless-set.json",
+    "src/commands/bless.json",
+    "src/commands/blmovem.json",
+    "src/commands/bzmove.json",
+    "src/commands/cluster-migration.json",
+    "src/commands/digest.json",
+    "src/commands/himport-discard.json",
+    "src/commands/himport-discardall.json",
+    "src/commands/himport-prepare.json",
+    "src/commands/himport-set.json",
+    "src/commands/himport.json",
+    "src/commands/hotkeys-start.json",
+    "src/commands/hotkeys-stop.json",
+    "src/commands/lmovem.json",
+    "src/commands/phpathcount.json",
+    "src/commands/phpathdel.json",
+    "src/commands/phpathexists.json",
+    "src/commands/saddex.json",
+    "src/commands/sdiffcard.json",
+    "src/commands/sexpire.json",
+    "src/commands/sexpireat.json",
+    "src/commands/sexpiretime.json",
+    "src/commands/sflush.json",
+    "src/commands/spersist.json",
+    "src/commands/spexpire.json",
+    "src/commands/spexpireat.json",
+    "src/commands/spexpiretime.json",
+    "src/commands/spttl.json",
+    "src/commands/sttl.json",
+    "src/commands/sunioncard.json",
+    "src/commands/trimslots.json",
+    "src/commands/xcfgset.json",
+    "src/commands/xidmprecord.json",
+    "src/commands/xnack.json",
+    "src/commands/zmove.json",
+    "src/commands/zmovemember.json",
+    # Tests for Cache Me Outside features
+    "tests/unit/cmo-*.tcl",
+    "tests/unit/cluster/cmo-*.tcl",
+    "tests/unit/crdt.tcl",
+    "tests/unit/forkless-snapshot.tcl",
+    "tests/unit/tiering.tcl",
+    "tests/unit/timeseries.tcl",
+    "tests/modules/timeseries.tcl",
+    "tests/modules/array.tcl",
+    "tests/modules/probabilistic.tcl",
+]
+precedence = "aggregate"
 SPDX-FileCopyrightText = "2026, GoDesk"
 SPDX-License-Identifier = "BSD-3-Clause"
 

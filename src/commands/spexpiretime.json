@@ -1,0 +1,85 @@
+{
+    "SPEXPIRETIME": {
+        "summary": "Returns the expiration Unix time in milliseconds of set members.",
+        "complexity": "O(N) where N is the number of specified members.",
+        "group": "set",
+        "since": "9.2.0",
+        "arity": -5,
+        "function": "spexpiretimeCommand",
+        "command_flags": [
+            "READONLY",
+            "FAST"
+        ],
+        "acl_categories": [
+            "FAST",
+            "SET",
+            "READ"
+        ],
+        "key_specs": [
+            {
+                "flags": [
+                    "RO",
+                    "ACCESS"
+                ],
+                "begin_search": {
+                    "index": {
+                        "pos": 1
+                    }
+                },
+                "find_keys": {
+                    "range": {
+                        "lastkey": 0,
+                        "step": 1,
+                        "limit": 0
+                    }
+                }
+            }
+        ],
+        "reply_schema": {
+            "description": "Per-member result, in request order.",
+            "type": "array",
+            "minItems": 1,
+            "items": {
+                "oneOf": [
+                    {
+                        "description": "The member or the key does not exist.",
+                        "const": -2
+                    },
+                    {
+                        "description": "The member has no expiration time.",
+                        "const": -1
+                    },
+                    {
+                        "description": "The expiration Unix time in milliseconds.",
+                        "type": "integer",
+                        "minimum": 0
+                    }
+                ]
+            }
+        },
+        "arguments": [
+            {
+                "name": "key",
+                "type": "key",
+                "key_spec_index": 0
+            },
+            {
+                "name": "members",
+                "token": "MEMBERS",
+                "type": "block",
+                "arguments": [
+                    {
+                        "name": "nummembers",
+                        "type": "integer",
+                        "minimum": 1
+                    },
+                    {
+                        "name": "member",
+                        "type": "string",
+                        "multiple": true
+                    }
+                ]
+            }
+        ]
+    }
+}

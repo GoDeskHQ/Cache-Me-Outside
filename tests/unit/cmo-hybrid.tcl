@@ -37,3 +37,41 @@ start_server {tags {"cmo" "external:skip"} overrides {save "" appendonly no cmo-
         assert_equal $payload [r get snap]
     }
 }
+
+# The background-thread save (bgsave-default-method forkless) must not run
+# while hybrid storage or tiering is on: those features read flash stores and
+# swap database entries from the main thread while the save thread iterates.
+start_server {tags {"cmo" "external:skip"} overrides {save "" appendonly no forkless-infrastructure-enabled yes bgsave-default-method forkless}} {
+    test {Background forkless save is used when hybrid storage and tiering are off} {
+        r set k v
+        r bgsave
+        waitForBgsave r
+        assert_equal forkless [s rdb_last_bgsave_type]
+    }
+
+    test {Tiering makes a forkless BGSAVE fall back to fork} {
+        r config set tiering-enabled yes
+        set loglines [count_log_lines 0]
+        r bgsave
+        waitForBgsave r
+        r config set tiering-enabled no
+        assert_equal fork [s rdb_last_bgsave_type]
+        verify_log_message 0 "*Falling back to fork-based save*tiering*" $loglines
+    }
+}
+
+start_server {tags {"cmo" "external:skip"} overrides {save "" appendonly no forkless-infrastructure-enabled yes bgsave-default-method forkless cmo-hybrid-enabled yes cmo-hybrid-file cmo-hybrid.dat cmo-hybrid-min-value 64}} {
+    test {Hybrid storage makes a forkless BGSAVE fall back to fork} {
+        set payload [string repeat h 200]
+        for {set i 0} {$i < 50} {incr i} {
+            r set big$i $payload
+        }
+        set loglines [count_log_lines 0]
+        r bgsave
+        waitForBgsave r
+        assert_equal fork [s rdb_last_bgsave_type]
+        verify_log_message 0 "*Falling back to fork-based save*hybrid*" $loglines
+        r debug reload
+        assert_equal $payload [r get big7]
+    }
+}

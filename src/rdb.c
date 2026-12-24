@@ -1321,6 +1321,7 @@ size_t rdbSavedObjectLen(robj *o, robj *key, int dbid) {
  * On error -1 is returned.
  * On success if the key was actually saved 1 is returned. */
 int rdbSaveKeyValuePair(rio *rdb, robj *key, robj *val, long long expiretime, int dbid, int rdbver) {
+    streamIdmpRdbNoteKey(dbid, key, val);
     int savelru = server.maxmemory_policy & MAXMEMORY_FLAG_LRU;
     int savelfu = server.maxmemory_policy & MAXMEMORY_FLAG_LFU;
 
@@ -1348,6 +1349,14 @@ int rdbSaveKeyValuePair(rio *rdb, robj *key, robj *val, long long expiretime, in
         if (rdbWriteRaw(rdb, &freq, 1) == -1) return -1;
     }
 
+    /* A spilled collection is saved as the real object. */
+    robj *spilled = NULL;
+    if (server.cmo_hybrid_enabled && cmoHybridIsSpilledObject(val)) {
+        spilled = cmoHybridMaterializeObject(val);
+        if (!spilled) return -1;
+        val = spilled;
+    }
+
     /* Save type, key, value */
     int rdbtype = rdbGetObjectType(val, rdbver);
     if (rdbtype == -1) {
@@ -1357,11 +1366,13 @@ int rdbSaveKeyValuePair(rio *rdb, robj *key, robj *val, long long expiretime, in
             serverLog(LL_WARNING, "Can't store key '%s' (db %d) in RDB version %d",
                       (char *)objectGetVal(key), dbid, rdbver);
         }
+        if (spilled) decrRefCount(spilled);
         return -1;
     }
-    if (rdbSaveType(rdb, rdbtype) == -1) return -1;
-    if (rdbSaveStringObject(rdb, key) == -1) return -1;
-    if (rdbSaveObject(rdb, val, key, dbid, rdbtype) == -1) return -1;
+    int saved = rdbSaveType(rdb, rdbtype) != -1 && rdbSaveStringObject(rdb, key) != -1 &&
+                rdbSaveObject(rdb, val, key, dbid, rdbtype) != -1;
+    if (spilled) decrRefCount(spilled);
+    if (!saved) return -1;
 
     /* Delay return if required (for testing) */
     if (server.rdb_key_save_delay) debugDelay(server.rdb_key_save_delay);
@@ -1870,7 +1881,7 @@ int rdbSave(int req, char *filename, rdbSaveInfo *rsi, int rdbflags) {
     serverLog(LL_NOTICE, "DB saved on disk");
     server.dirty = 0;
     server.lastsave = time(NULL);
-    server.lastbgsave_status = C_OK;
+    rdbSetSaveStatus(C_OK);
     stopSaving(1);
     return C_OK;
 }
@@ -1897,6 +1908,15 @@ int resolveBgsaveType(void) {
     if (!moduleAllModulesHandleForkless()) {
         serverLog(LL_WARNING, "Falling back to fork-based save: forkless is configured but a loaded "
                               "module has not declared VALKEYMODULE_OPTIONS_HANDLE_FORKLESS");
+        return RDB_BGSAVE_TYPE_FORK;
+    }
+    /* CMO hybrid storage and tiering keep values in process-wide flash stores
+     * and swap database entries from cron, outside the background iterator's
+     * protocol. The background save thread would read those stores and entries
+     * while the main thread changes them, so use a fork-based save instead. */
+    if (server.cmo_hybrid_enabled || server.tiering_enabled) {
+        serverLog(LL_WARNING, "Falling back to fork-based save: forkless is configured but CMO hybrid "
+                              "storage or tiering is enabled");
         return RDB_BGSAVE_TYPE_FORK;
     }
     return RDB_BGSAVE_TYPE_FORKLESS;
@@ -1943,7 +1963,7 @@ int rdbSaveBackground(int req, char *filename, rdbSaveInfo *rsi, int rdbflags) {
         /* Parent */
         if (childpid == -1) {
             server.rdb_child_sync_algo = ALGO_NONE; /* Roll back the caller's sync-algo assignment. */
-            server.lastbgsave_status = C_ERR;
+            rdbSetSaveStatus(C_ERR);
             server.lastbgsave_try = time(NULL);
             serverLog(LL_WARNING, "Can't save in background: fork: %s", strerror(errno));
             return C_ERR;
@@ -3451,13 +3471,13 @@ void startLoadingFile(size_t size, char *filename, int rdbflags) {
 /* Refresh the absolute loading progress info */
 void loadingAbsProgress(off_t pos) {
     server.loading_loaded_bytes = pos;
-    if (server.stat_peak_memory < zmalloc_used_memory()) server.stat_peak_memory = zmalloc_used_memory();
+    updatePeakMemory(zmalloc_used_memory());
 }
 
 /* Refresh the incremental loading progress info */
 void loadingIncrProgress(off_t size) {
     server.loading_loaded_bytes += size;
-    if (server.stat_peak_memory < zmalloc_used_memory()) server.stat_peak_memory = zmalloc_used_memory();
+    updatePeakMemory(zmalloc_used_memory());
 }
 
 /* Update the file name currently being loaded */
@@ -3841,6 +3861,11 @@ int rdbLoadRioWithLoadingCtx(rio *rdb, int rdbflags, rdbSaveInfo *rsi, rdbLoadin
                 }
             } else if (!strcasecmp(objectGetVal(auxkey), "repl-offset")) {
                 if (rsi) rsi->repl_offset = strtoll(objectGetVal(auxval), NULL, 10);
+            } else if (streamIdmpRdbLoadAux(rdb_loading_ctx->dbarray, auxkey, auxval)) {
+                /* Idempotent stream producer state. */
+            } else if (blessRdbLoadAux(rdb_loading_ctx->dbarray, auxkey, auxval) ||
+                       setMemberExpireRdbLoadAux(rdb_loading_ctx->dbarray, auxkey, auxval)) {
+                /* BLESS protection, applied to the keys loaded above. */
             } else if (!strcasecmp(objectGetVal(auxkey), "lua")) {
                 /* Won't load the script back in memory anymore. */
             } else if (!strcasecmp(objectGetVal(auxkey), "redis-ver")) {
@@ -4537,7 +4562,12 @@ void saveCommand(client *c) {
     rsiptr = rdbPopulateSaveInfo(&rsi);
     if (rdbSave(REPLICA_REQ_NONE, server.rdb_filename, rsiptr, RDBFLAGS_NONE) == C_OK) {
         addReply(c, shared.ok);
-    } else if (server.cmo_disk_guard_active) {
+        return;
+    }
+    /* A failed foreground save counts as a consecutive failure, but leaves
+     * rdb_last_bgsave_status alone as before. */
+    server.stat_rdb_saves_consecutive_failures++;
+    if (server.cmo_disk_guard_active) {
         addReplyErrorFormat(c, "MISCONF Persistence disk safety guard active: %s",
                             server.cmo_disk_guard_reason);
     } else {
@@ -4744,6 +4774,7 @@ int rdbWriteHeader(rio *rdb, int req, int rdbver, int rdbflags, rdbSaveInfo *rsi
     serverAssert(rdbver >= 0 && rdbver <= RDB_VERSION);
     snprintf(magic, sizeof(magic), "%s%03d", magic_prefix, rdbver);
     if (rdbWriteRaw(rdb, magic, 9) == -1) return C_ERR;
+    streamIdmpRdbBegin();
     if (rdbSaveInfoAuxFields(rdb, rdbflags, rsi) == -1) return C_ERR;
     if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && rdbSaveModulesAux(rdb, VALKEYMODULE_AUX_BEFORE_RDB) == -1) return C_ERR;
     /* Save functions */
@@ -4755,6 +4786,10 @@ int rdbWriteHeader(rio *rdb, int req, int rdbver, int rdbflags, rdbSaveInfo *rsi
  * Returns C_OK on success, C_ERR on error. */
 int rdbWriteFooter(rio *rdb, int req) {
     if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && rdbSaveModulesAux(rdb, VALKEYMODULE_AUX_AFTER_RDB) == -1) return C_ERR;
+    /* BLESS protection, after the keys so the loader can match them. */
+    if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && blessRdbSave(rdb) == C_ERR) return C_ERR;
+    if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && setMemberExpireRdbSave(rdb) == C_ERR) return C_ERR;
+    if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && streamIdmpRdbSave(rdb) == C_ERR) return C_ERR;
     if (rdbSaveType(rdb, RDB_OPCODE_EOF) == -1) return C_ERR;
     /* RDB checksum field. It will be zero if checksum computation is disabled, the
      * loading code skips the check in this case. */
@@ -4784,7 +4819,7 @@ void rdbClearSaveState(time_t save_end) {
 
 /* Record persistence metrics when a background save completes. */
 void rdbRecordEndMetrics(int bgsave_type, int status, time_t save_end) {
-    server.lastbgsave_status = status;
+    rdbSetSaveStatus(status);
     server.lastbgsave_type = bgsave_type;
     if (status == C_OK) {
         server.dirty = server.dirty - server.dirty_before_bgsave;
