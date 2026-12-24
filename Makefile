@@ -8,6 +8,7 @@ all:
 	cd src && $(MAKE) all
 	$(MAKE) -C modules/timeseries
 	$(MAKE) -C modules/array
+	$(MAKE) -C modules/probabilistic
 
 .DEFAULT:
 	cd src && $(MAKE) $@

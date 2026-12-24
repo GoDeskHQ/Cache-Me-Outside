@@ -22,9 +22,11 @@ RUN make distclean || true \
     && make install BUILD_TLS=yes PREFIX=/opt/cmo \
     && make -C modules/timeseries \
     && make -C modules/array \
+    && make -C modules/probabilistic \
     && mkdir -p /opt/cmo/lib \
     && cp modules/timeseries/timeseries.so /opt/cmo/lib/timeseries.so \
-    && cp modules/array/array.so /opt/cmo/lib/array.so
+    && cp modules/array/array.so /opt/cmo/lib/array.so \
+    && cp modules/probabilistic/probabilistic.so /opt/cmo/lib/probabilistic.so
 
 FROM debian:bookworm-slim AS runtime
 
