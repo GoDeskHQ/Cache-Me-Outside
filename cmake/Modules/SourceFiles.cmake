@@ -30,6 +30,9 @@ set(VALKEY_SERVER_SRCS
     ${CMAKE_SOURCE_DIR}/src/cmo_warm.c
     ${CMAKE_SOURCE_DIR}/src/cmo_hybrid.c
     ${CMAKE_SOURCE_DIR}/src/cmo_ttlseg.c
+    ${CMAKE_SOURCE_DIR}/src/cmo_digest.c
+    ${CMAKE_SOURCE_DIR}/src/bless.c
+    ${CMAKE_SOURCE_DIR}/src/himport.c
     ${CMAKE_SOURCE_DIR}/src/db.c
     ${CMAKE_SOURCE_DIR}/src/replication.c
     ${CMAKE_SOURCE_DIR}/src/rdb.c

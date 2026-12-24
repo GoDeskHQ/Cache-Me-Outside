@@ -277,6 +277,8 @@ void restoreCommand(client *c) {
 
     /* Remove the old key if needed. */
     int deleted = 0;
+    /* RESTORE ... REPLACE keeps BLESS protection of the replaced key. */
+    int was_blessed = replace && blessIsBlessed(c->db, objectGetVal(key));
     if (replace) deleted = dbDelete(c->db, key);
 
     if (ttl && !absttl) ttl += commandTimeSnapshot();
@@ -297,6 +299,7 @@ void restoreCommand(client *c) {
 
     /* Create the key and set the TTL if any */
     dbAdd(c->db, key, &obj);
+    if (was_blessed) blessSetFlag(c->db, objectGetVal(key), 1);
     if (ttl) {
         obj = setExpire(c, c->db, key, ttl);
         if (!absttl) {

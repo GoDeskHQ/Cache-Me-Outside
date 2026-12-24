@@ -1501,6 +1501,83 @@ void sinterCardCommand(client *c) {
     sinterGenericCommand(c, c->argv + 2, numkeys, NULL, 1, limit);
 }
 
+/* Shared body of SDIFFCARD and SUNIONCARD: numkeys key [key ...] [APPROX] [LIMIT limit].
+ * Counts without building the result set. A member is counted for SDIFFCARD
+ * when it is in the first set and in no other; for SUNIONCARD when no earlier
+ * set already holds it. LIMIT stops the count early (0 = no limit). APPROX is
+ * accepted for SUNIONCARD; the exact count is always a valid answer for it. */
+static void setCardGenericCommand(client *c, int op) {
+    long numkeys = 0, limit = 0;
+
+    if (getRangeLongFromObjectOrReply(c, c->argv[1], 1, LONG_MAX, &numkeys, "numkeys should be greater than 0") != C_OK)
+        return;
+    if (numkeys > (c->argc - 2)) {
+        addReplyError(c, "Number of keys can't be greater than number of args");
+        return;
+    }
+    for (long j = 2 + numkeys; j < c->argc; j++) {
+        char *opt = objectGetVal(c->argv[j]);
+        int moreargs = (c->argc - 1) - j;
+        if (!strcasecmp(opt, "LIMIT") && moreargs) {
+            j++;
+            if (getPositiveLongFromObjectOrReply(c, c->argv[j], &limit, "LIMIT can't be negative") != C_OK) return;
+        } else if (op == SET_OP_UNION && !strcasecmp(opt, "APPROX")) {
+            continue;
+        } else {
+            addReplyErrorObject(c, shared.syntaxerr);
+            return;
+        }
+    }
+
+    robj **sets = zmalloc(sizeof(robj *) * numkeys);
+    for (long j = 0; j < numkeys; j++) {
+        sets[j] = lookupKeyRead(c->db, c->argv[2 + j]);
+        if (sets[j] && checkType(c, sets[j], OBJ_SET)) {
+            zfree(sets);
+            return;
+        }
+    }
+
+    long long count = 0;
+    for (long i = 0; i < numkeys; i++) {
+        if (op == SET_OP_DIFF && i > 0) break;
+        if (!sets[i]) continue;
+        setTypeIterator *si = setTypeInitIterator(sets[i]);
+        char *str;
+        size_t len;
+        int64_t llele;
+        int encoding;
+        while ((encoding = setTypeNext(si, &str, &len, &llele)) != -1) {
+            int found = 0;
+            long from = (op == SET_OP_DIFF) ? 1 : 0;
+            long to = (op == SET_OP_DIFF) ? numkeys : i;
+            for (long j = from; j < to && !found; j++) {
+                if (!sets[j]) continue;
+                if (sets[j] == sets[i]) {
+                    found = 1;
+                    break;
+                }
+                found = setTypeIsMemberAux(sets[j], str, len, llele, encoding == OBJ_ENCODING_HASHTABLE);
+            }
+            if (!found && ++count == limit) break;
+        }
+        setTypeReleaseIterator(si);
+        if (limit && count == limit) break;
+    }
+    zfree(sets);
+    addReplyLongLong(c, count);
+}
+
+/* SDIFFCARD numkeys key [key ...] [LIMIT limit] */
+void sdiffCardCommand(client *c) {
+    setCardGenericCommand(c, SET_OP_DIFF);
+}
+
+/* SUNIONCARD numkeys key [key ...] [APPROX] [LIMIT limit] */
+void sunionCardCommand(client *c) {
+    setCardGenericCommand(c, SET_OP_UNION);
+}
+
 /* SINTERSTORE destination key [key ...] */
 void sinterstoreCommand(client *c) {
     sinterGenericCommand(c, c->argv + 2, c->argc - 2, c->argv[1], 0, 0);

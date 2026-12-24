@@ -383,6 +383,7 @@ client *createClient(connection *conn) {
     c->slot = -1;
     c->ctime = c->last_interaction = server.unixtime;
     c->last_query_ms = 0;
+    c->himport_fieldsets = NULL;
     c->duration = 0;
     clientSetDefaultAuth(c);
     c->slot_migration_job = NULL;
@@ -2323,6 +2324,7 @@ void clearClientConnectionState(client *c) {
     moduleNotifyUserChanged(c);
     discardTransaction(c);
     freeClientPubSubData(c);
+    himportFreeClientState(c);
 
     if (c->name) {
         decrRefCount(c->name);
@@ -2425,6 +2427,7 @@ int freeClient(client *c) {
 
     freeClientBlockingState(c);
     freeClientPubSubData(c);
+    himportFreeClientState(c);
 
     /* Free data structures. */
     releaseReplyReferences(c);

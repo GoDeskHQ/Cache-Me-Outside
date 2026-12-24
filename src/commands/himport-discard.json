@@ -1,0 +1,27 @@
+{
+    "DISCARD": {
+        "summary": "Removes one fieldset from this connection.",
+        "complexity": "O(N) where N is the number of fieldsets on the connection.",
+        "group": "hash",
+        "since": "9.2.0",
+        "arity": 3,
+        "container": "HIMPORT",
+        "function": "himportCommand",
+        "acl_categories": [
+            "HASH",
+            "SLOW"
+        ],
+        "reply_schema": {
+            "description": "1 if removed, 0 if there was no such fieldset.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1
+        },
+        "arguments": [
+            {
+                "name": "fieldset",
+                "type": "string"
+            }
+        ]
+    }
+}

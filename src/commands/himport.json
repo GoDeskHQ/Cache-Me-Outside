@@ -1,0 +1,13 @@
+{
+    "HIMPORT": {
+        "summary": "A container for commands that build hashes from per-connection field lists.",
+        "complexity": "Depends on subcommand.",
+        "group": "hash",
+        "since": "9.2.0",
+        "arity": -2,
+        "acl_categories": [
+            "HASH",
+            "SLOW"
+        ]
+    }
+}

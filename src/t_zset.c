@@ -3910,3 +3910,274 @@ void zmpopCommand(client *c) {
 void bzmpopCommand(client *c) {
     zmpopGenericCommand(c, 2, 1);
 }
+
+/*-----------------------------------------------------------------------------
+ * ZMOVE / BZMOVE / ZMOVEMEMBER: move members between sorted sets keeping
+ * their scores. Members already in the destination take the source score.
+ *----------------------------------------------------------------------------*/
+
+typedef struct {
+    sds ele;
+    double score;
+} zmoveItem;
+
+/* Collect members of zobj in ascending (reverse == 0) or descending order.
+ * With a range only members whose score is inside it are taken (ascending).
+ * limit 0 means no limit. The caller frees items[i].ele and the array. */
+static zmoveItem *zmoveCollect(robj *zobj, int reverse, zrangespec *range, long limit, long *count) {
+    unsigned long len = zsetLength(zobj);
+    unsigned long cap = (limit > 0 && (unsigned long)limit < len) ? (unsigned long)limit : len;
+    zmoveItem *items = zmalloc(sizeof(zmoveItem) * (cap ? cap : 1));
+    long n = 0;
+
+    if (zobj->encoding == OBJ_ENCODING_LISTPACK) {
+        unsigned char *zl = objectGetVal(zobj);
+        unsigned char *eptr = lpSeek(zl, reverse ? -2 : 0);
+        unsigned char *sptr = eptr ? lpNext(zl, eptr) : NULL;
+        while (eptr && (unsigned long)n < cap) {
+            double score = zzlGetScore(sptr);
+            if (range && !zsetScoreGteMin(score, range)) {
+                zzlNext(zl, &eptr, &sptr);
+                continue;
+            }
+            if (range && !zsetScoreLteMax(score, range)) break;
+            items[n].ele = lpGetObject(eptr);
+            items[n].score = score;
+            n++;
+            if (reverse)
+                zzlPrev(zl, &eptr, &sptr);
+            else
+                zzlNext(zl, &eptr, &sptr);
+        }
+    } else {
+        zset *zs = objectGetVal(zobj);
+        OrderedIndexIterator it;
+        orderedIndexInitIterator(&it, zs->oi);
+        if (range) orderedIndexSeekToScoreRange(&it, range->min, range->max, range->minex, range->maxex, 0);
+        OrderedIndexItem *item;
+        while ((unsigned long)n < cap && (item = reverse ? orderedIndexPrev(&it) : orderedIndexNext(&it)) != NULL) {
+            double score = orderedIndexItemGetScore(item);
+            if (range && (!zsetScoreGteMin(score, range) || !zsetScoreLteMax(score, range))) break;
+            const char *p;
+            size_t plen;
+            orderedIndexItemGetElement(item, &p, &plen);
+            items[n].ele = sdsnewlen(p, plen);
+            items[n].score = score;
+            n++;
+        }
+    }
+    *count = n;
+    return items;
+}
+
+/* Move the collected items from src to dst (created when needed), reply with
+ * the [member, score] pairs and free the items. dstobj may be NULL. */
+static void zmoveApply(client *c, robj *srckey, robj *srcobj, robj *dstkey, robj *dstobj, zmoveItem *items, long n) {
+    if (dstobj == NULL) {
+        size_t maxlen = 0;
+        for (long i = 0; i < n; i++)
+            if (sdslen(items[i].ele) > maxlen) maxlen = sdslen(items[i].ele);
+        dstobj = zsetTypeCreate(n, maxlen);
+        dbAdd(c->db, dstkey, &dstobj);
+    }
+    addReplyArrayLen(c, n);
+    for (long i = 0; i < n; i++) {
+        int out_flags = 0;
+        zsetDel(srcobj, items[i].ele);
+        zsetAdd(dstobj, items[i].score, items[i].ele, ZADD_IN_NONE, &out_flags, NULL);
+        addReplyArrayLen(c, 2);
+        addReplyBulkCBuffer(c, items[i].ele, sdslen(items[i].ele));
+        addReplyDouble(c, items[i].score);
+        sdsfree(items[i].ele);
+    }
+    zfree(items);
+    server.dirty += n;
+    notifyKeyspaceEvent(NOTIFY_ZSET, "zrem", srckey, c->db->id);
+    notifyKeyspaceEvent(NOTIFY_ZSET, "zadd", dstkey, c->db->id);
+    if (zsetLength(srcobj) == 0) {
+        dbDelete(c->db, srckey);
+        notifyKeyspaceEvent(NOTIFY_GENERIC, "del", srckey, c->db->id);
+    }
+    signalModifiedKey(c, c->db, srckey);
+    signalModifiedKey(c, c->db, dstkey);
+}
+
+/* Parse "COUNT n" from argv[idx] on; *count stays unchanged when absent. */
+static int zmoveParseCount(client *c, int idx, long *count) {
+    for (int j = idx; j < c->argc; j++) {
+        if (!strcasecmp(objectGetVal(c->argv[j]), "COUNT") && j + 1 < c->argc) {
+            j++;
+            if (getRangeLongFromObjectOrReply(c, c->argv[j], 1, LONG_MAX, count, "count should be greater than 0") !=
+                C_OK)
+                return C_ERR;
+        } else {
+            addReplyErrorObject(c, shared.syntaxerr);
+            return C_ERR;
+        }
+    }
+    return C_OK;
+}
+
+/* Common part of ZMOVE and BZMOVE once arguments are parsed.
+ * Returns 1 when a reply was sent, 0 when the source is missing. */
+static int zmoveGeneric(client *c, int where, zrangespec *range, long count) {
+    robj *src = lookupKeyWrite(c->db, c->argv[1]);
+    if (src == NULL) return 0;
+    robj *dst = lookupKeyWrite(c->db, c->argv[2]);
+    if (checkType(c, src, OBJ_ZSET) || checkType(c, dst, OBJ_ZSET)) return 1;
+
+    long n;
+    zmoveItem *items = zmoveCollect(src, where == ZSET_MAX, range, count, &n);
+    if (n == 0) {
+        zfree(items);
+        addReplyNullArray(c);
+        return 1;
+    }
+    zmoveApply(c, c->argv[1], src, c->argv[2], dst, items, n);
+    return 1;
+}
+
+/* ZMOVE source destination <MIN | MAX | BYSCORE min max> [COUNT count] */
+void zmoveCommand(client *c) {
+    int where, next = 4;
+    zrangespec range, *rangep = NULL;
+    long count = 1;
+    char *mode = objectGetVal(c->argv[3]);
+
+    if (!strcasecmp(mode, "MIN")) {
+        where = ZSET_MIN;
+    } else if (!strcasecmp(mode, "MAX")) {
+        where = ZSET_MAX;
+    } else if (!strcasecmp(mode, "BYSCORE") && c->argc >= 6) {
+        where = ZSET_MIN;
+        if (zslParseRange(c->argv[4], c->argv[5], &range) != C_OK) {
+            addReplyError(c, "min or max is not a float");
+            return;
+        }
+        rangep = &range;
+        count = 0; /* every match unless COUNT is given */
+        next = 6;
+    } else {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    if (zmoveParseCount(c, next, &count) != C_OK) return;
+
+    if (!sdscmp(objectGetVal(c->argv[1]), objectGetVal(c->argv[2]))) {
+        addReplyNullArray(c);
+        return;
+    }
+    if (!zmoveGeneric(c, where, rangep, count)) addReplyNullArray(c);
+}
+
+/* BZMOVE source destination <MIN | MAX> timeout [COUNT count] */
+void bzmoveCommand(client *c) {
+    int where;
+    long count = 1;
+    mstime_t timeout;
+    char *mode = objectGetVal(c->argv[3]);
+
+    if (!strcasecmp(mode, "MIN")) {
+        where = ZSET_MIN;
+    } else if (!strcasecmp(mode, "MAX")) {
+        where = ZSET_MAX;
+    } else {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    if (getTimeoutFromObjectOrReply(c, c->argv[4], &timeout, UNIT_SECONDS) != C_OK) return;
+    if (zmoveParseCount(c, 5, &count) != C_OK) return;
+
+    if (!sdscmp(objectGetVal(c->argv[1]), objectGetVal(c->argv[2]))) {
+        addReplyNullArray(c);
+        return;
+    }
+
+    robj *src = lookupKeyWrite(c->db, c->argv[1]);
+    if (checkType(c, src, OBJ_ZSET)) return;
+    if (src != NULL) {
+        zmoveGeneric(c, where, NULL, count);
+        /* Replicate the served request as the non-blocking form. */
+        robj *countobj = createStringObjectFromLongLong(count);
+        robj *countkw = createStringObject("COUNT", 5);
+        rewriteClientCommandVector(c, 6, shared.zmove, c->argv[1], c->argv[2], c->argv[3], countkw, countobj);
+        decrRefCount(countkw);
+        decrRefCount(countobj);
+        return;
+    }
+    if (c->flag.deny_blocking) {
+        addReplyNullArray(c);
+        return;
+    }
+    blockForKeys(c, BLOCKED_ZSET, c->argv + 1, 1, timeout, 0);
+}
+
+/* ZMOVEMEMBER source destination [NX | XX] MEMBERS num-members member [member ...] [NX | XX] */
+void zmovememberCommand(client *c) {
+    int nx = 0, xx = 0;
+    long nummembers = 0, first = -1;
+
+    for (int j = 3; j < c->argc; j++) {
+        char *opt = objectGetVal(c->argv[j]);
+        if (!strcasecmp(opt, "NX")) {
+            nx = 1;
+        } else if (!strcasecmp(opt, "XX")) {
+            xx = 1;
+        } else if (!strcasecmp(opt, "MEMBERS") && first == -1 && j + 1 < c->argc) {
+            if (getRangeLongFromObjectOrReply(c, c->argv[j + 1], 1, LONG_MAX, &nummembers,
+                                              "num-members should be greater than 0") != C_OK)
+                return;
+            if (nummembers > c->argc - j - 2) {
+                addReplyError(c, "Number of members can't be greater than number of args");
+                return;
+            }
+            first = j + 2;
+            j += 1 + nummembers;
+        } else {
+            addReplyErrorObject(c, shared.syntaxerr);
+            return;
+        }
+    }
+    if (first == -1) {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    if (nx && xx) {
+        addReplyError(c, "XX and NX options at the same time are not compatible");
+        return;
+    }
+    if (!sdscmp(objectGetVal(c->argv[1]), objectGetVal(c->argv[2]))) {
+        addReplyNullArray(c);
+        return;
+    }
+
+    robj *src = lookupKeyWrite(c->db, c->argv[1]);
+    if (src == NULL) {
+        addReplyNullArray(c);
+        return;
+    }
+    robj *dst = lookupKeyWrite(c->db, c->argv[2]);
+    if (checkType(c, src, OBJ_ZSET) || checkType(c, dst, OBJ_ZSET)) return;
+
+    zmoveItem *items = zmalloc(sizeof(zmoveItem) * nummembers);
+    long n = 0;
+    for (long i = 0; i < nummembers; i++) {
+        sds ele = objectGetVal(c->argv[first + i]);
+        double score, dscore;
+        if (zsetScore(src, ele, &score) != C_OK) continue;
+        int in_dst = dst && zsetScore(dst, ele, &dscore) == C_OK;
+        if ((nx && in_dst) || (xx && !in_dst)) continue;
+        int dup = 0;
+        for (long k = 0; k < n && !dup; k++) dup = !sdscmp(items[k].ele, ele);
+        if (dup) continue;
+        items[n].ele = sdsdup(ele);
+        items[n].score = score;
+        n++;
+    }
+    if (n == 0) {
+        zfree(items);
+        addReplyNullArray(c);
+        return;
+    }
+    zmoveApply(c, c->argv[1], src, c->argv[2], dst, items, n);
+}

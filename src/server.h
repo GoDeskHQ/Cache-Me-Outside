@@ -979,6 +979,7 @@ typedef struct serverDb {
                                            * This is a subset of blocking_keys*/
     dict *ready_keys;                     /* Blocked keys that received a PUSH */
     dict *watched_keys;                   /* WATCHED keys for MULTI/EXEC CAS */
+    hashtable *blessed;                   /* Names of keys protected by BLESS (sds), or NULL */
     int id;                               /* Database ID */
     struct {
         long long avg_ttl;    /* Average TTL, just for stats */
@@ -1432,6 +1433,7 @@ typedef struct client {
     struct serverCommand *parsed_cmd; /* The command that was parsed. */
     time_t last_interaction;          /* Time of the last interaction, used for timeout */
     mstime_t last_query_ms;           /* When a query from this client was last processed (active_clients). */
+    list *himport_fieldsets;          /* HIMPORT fieldsets defined on this connection, or NULL. */
     serverDb *db;                     /* Pointer to currently SELECTed DB. */
     /* Client state structs. */
     ClientPubSubData *pubsub_data;    /* Required for: pubsub commands and tracking. lazily initialized when first needed */
@@ -1595,7 +1597,7 @@ struct sharedObjectsStruct {
         *bgsaveerr_variants[2],
         *execaborterr, *noautherr, *noreplicaserr, *busykeyerr, *oomerr, *plus, *messagebulk, *pmessagebulk,
         *subscribebulk, *unsubscribebulk, *psubscribebulk, *punsubscribebulk, *del, *unlink, *rpop, *lpop, *lpush, *zadd,
-        *rpoplpush, *lmove, *blmove, *zpopmin, *zpopmax, *emptyscan, *multi, *exec, *left, *right, *hset, *hsetex, *hdel, *hpexpireat, *hpersist, *srem,
+        *rpoplpush, *lmove, *blmove, *zmove, *lmovem, *zpopmin, *zpopmax, *emptyscan, *multi, *exec, *left, *right, *hset, *hsetex, *hdel, *hpexpireat, *hpersist, *srem,
         *xgroup, *xclaim, *xdel, *xack, *script, *replconf, *eval, *cluster, *syncslots, *persist, *set, *pexpireat, *pexpire, *time, *pxat, *absttl,
         *retrycount, *force, *justid, *entriesread, *lastid, *ping, *setid, *keepttl, *load, *createconsumer, *getack,
         *special_asterisk, *special_equals, *default_username, *redacted, *ssubscribebulk, *sunsubscribebulk, *fields,
@@ -3596,6 +3598,16 @@ void initClientReplicationData(client *c);
 void freeClientReplicationData(client *c);
 ssize_t replDecodeToQueryBuf(client *primary, const void *wire_buf, size_t wire_len, size_t output_budget);
 void replicationNoteLinkUp(void);
+void himportFreeClientState(client *c);
+int blessIsBlessed(serverDb *db, const_sds key);
+unsigned long long blessTotalKeys(void);
+int blessSetFlag(serverDb *db, const_sds key, int on);
+void blessOnKeyDeleted(serverDb *db, robj *key);
+void blessEmptyDb(serverDb *db);
+void blessFreeDb(serverDb *db);
+int blessRdbSave(rio *rdb);
+int blessRdbLoadAux(serverDb **dbarray, robj *auxkey, robj *auxval);
+int blessRewriteAppendOnlyFile(rio *aof, serverDb *db);
 void replicationNoteLinkDown(void);
 bool replStreamHasPendingDecode(void);
 void replicaReceiveRDBFromPrimaryToDisk(connection *conn, int is_dual_channel);
@@ -4429,6 +4441,19 @@ void spopCommand(client *c);
 void srandmemberCommand(client *c);
 void sinterCommand(client *c);
 void sinterCardCommand(client *c);
+void sdiffCardCommand(client *c);
+void sunionCardCommand(client *c);
+void zmoveCommand(client *c);
+void bzmoveCommand(client *c);
+void zmovememberCommand(client *c);
+void lmovemCommand(client *c);
+void blmovemCommand(client *c);
+void bitconvertCommand(client *c);
+void bitroaropCommand(client *c);
+void bitrangeintarrayCommand(client *c);
+void digestCommand(client *c);
+void himportCommand(client *c);
+void blessCommand(client *c);
 void sinterstoreCommand(client *c);
 void sunionCommand(client *c);
 void sunionstoreCommand(client *c);

@@ -509,6 +509,7 @@ int dbGenericDeleteWithDictIndex(serverDb *db, robj *key, int async, int flags, 
         if (server.cmo_ttl_segments) cmoTtlSegOnUnexpire(db, key);
         bgIteration_keyDelete(db->id, (sds)objectGetVal(key));
         hotkeysRecordDelete(key, db->id, flags);
+        blessOnKeyDeleted(db, key);
 
         robj *val = *ref;
         /* VM_StringDMA may call dbUnshareStringValue which may free val, so we
@@ -669,6 +670,7 @@ long long emptyDbStructure(serverDb **dbarray, int dbnum, int async, void(callba
         }
         /* Because all keys of database are removed, reset average ttl. */
         resetDbExpiryState(dbarray[j]);
+        blessEmptyDb(dbarray[j]);
     }
 
     return removed;
@@ -765,6 +767,7 @@ void discardTempDb(serverDb **tempDb) {
             dictRelease(tempDb[i]->blocking_keys_unblock_on_nokey);
             dictRelease(tempDb[i]->ready_keys);
             dictRelease(tempDb[i]->watched_keys);
+            blessFreeDb(tempDb[i]);
             zfree(tempDb[i]);
             tempDb[i] = NULL;
         }
@@ -1857,12 +1860,14 @@ int dbSwapDatabases(int id1, int id2) {
     db1->keys = db2->keys;
     db1->expires = db2->expires;
     db1->keys_with_volatile_items = db2->keys_with_volatile_items;
+    db1->blessed = db2->blessed;
     copyDbExpiry(db1, db2);
 
 
     db2->keys = aux.keys;
     db2->expires = aux.expires;
     db2->keys_with_volatile_items = aux.keys_with_volatile_items;
+    db2->blessed = aux.blessed;
     copyDbExpiry(db2, &aux);
 
     /* Now we need to handle clients blocked on lists: as an effect
@@ -1903,11 +1908,13 @@ void swapMainDbWithTempDb(serverDb **tempDb) {
         activedb->keys = newdb->keys;
         activedb->expires = newdb->expires;
         activedb->keys_with_volatile_items = newdb->keys_with_volatile_items;
+        activedb->blessed = newdb->blessed;
         copyDbExpiry(activedb, newdb);
 
         newdb->keys = aux.keys;
         newdb->expires = aux.expires;
         newdb->keys_with_volatile_items = aux.keys_with_volatile_items;
+        newdb->blessed = aux.blessed;
         copyDbExpiry(newdb, &aux);
 
         /* Now we need to handle clients blocked on lists: as an effect

@@ -2397,6 +2397,8 @@ void createSharedObjects(void) {
     shared.lpush = createSharedString("LPUSH");
     shared.rpoplpush = createSharedString("RPOPLPUSH");
     shared.lmove = createSharedString("LMOVE");
+    shared.zmove = createSharedString("ZMOVE");
+    shared.lmovem = createSharedString("LMOVEM");
     shared.blmove = createSharedString("BLMOVE");
     shared.zpopmin = createSharedString("ZPOPMIN");
     shared.zpopmax = createSharedString("ZPOPMAX");
@@ -3125,6 +3127,7 @@ serverDb *createDatabase(int id) {
     if (clusterIsAnySlotImporting()) {
         clusterMarkImportingSlotsInDb(db);
     }
+    db->blessed = NULL;
     db->blocking_keys = dictCreate(&keylistDictType);
     db->blocking_keys_unblock_on_nokey = dictCreate(&objectKeyPointerValueDictType);
     db->ready_keys = dictCreate(&objectKeyPointerValueDictType);
@@ -7105,7 +7108,7 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
                 "slow_command_off_cpu_events:%lld\r\n", server.stat_slow_command_off_cpu_events,
                 "total_net_repl_uncompressed_bytes:%lld\r\n", server.stat_net_repl_uncompressed_bytes,
                 "total_net_repl_decompressed_bytes:%lld\r\n", server.stat_net_repl_decompressed_bytes,
-                "blessed_keys:%d\r\n", 0,
+                "blessed_keys:%llu\r\n", blessTotalKeys(),
                 "hash_templates:%d\r\n", 0,
                 "hash_template_keys:%d\r\n", 0));
         if (server.cluster_compatibility_sample_ratio > 0)

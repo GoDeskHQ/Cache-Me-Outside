@@ -34,6 +34,7 @@
 
 #include "server.h"
 #include "crdt/peer.h"
+#include "cmo_digest.h"
 #include <math.h> /* isnan(), isinf() */
 
 /* Forward declarations */
@@ -1041,6 +1042,24 @@ void strlenCommand(client *c) {
     if ((o = lookupKeyReadOrReply(c, c->argv[1], shared.czero)) == NULL ||
         checkType(c, o, OBJ_STRING)) return;
     addReplyLongLong(c, stringObjectLen(o));
+}
+
+/* DIGEST key
+ * Returns the 64-bit XXH3 digest of a string value as 16 hex digits, or a null
+ * bulk string when the key does not exist. */
+void digestCommand(client *c) {
+    robj *o = lookupKeyRead(c->db, c->argv[1]);
+    if (o == NULL) {
+        addReplyNull(c);
+        return;
+    }
+    if (checkType(c, o, OBJ_STRING)) return;
+    char hex[CMO_DIGEST_HEX_LEN + 1];
+    robj *dec = getDecodedObject(o);
+    sds val = objectGetVal(dec);
+    cmoDigestHex(val, sdslen(val), hex);
+    decrRefCount(dec);
+    addReplyBulkCBuffer(c, hex, CMO_DIGEST_HEX_LEN);
 }
 
 /* LCS key1 key2 [LEN] [IDX] [MINMATCHLEN <len>] [WITHMATCHLEN] */

@@ -2545,6 +2545,9 @@ int rewriteAppendOnlyFileRio(rio *aof) {
             if (rewriteObjectRio(aof, o, j) == C_ERR) goto werr;
         }
         kvstoreIteratorRelease(kvs_it);
+        kvs_it = NULL;
+        /* BLESS protection for the keys just written. */
+        if (!blessRewriteAppendOnlyFile(aof, db)) goto werr;
     }
     return C_OK;
 

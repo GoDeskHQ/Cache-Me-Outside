@@ -3841,6 +3841,8 @@ int rdbLoadRioWithLoadingCtx(rio *rdb, int rdbflags, rdbSaveInfo *rsi, rdbLoadin
                 }
             } else if (!strcasecmp(objectGetVal(auxkey), "repl-offset")) {
                 if (rsi) rsi->repl_offset = strtoll(objectGetVal(auxval), NULL, 10);
+            } else if (blessRdbLoadAux(rdb_loading_ctx->dbarray, auxkey, auxval)) {
+                /* BLESS protection, applied to the keys loaded above. */
             } else if (!strcasecmp(objectGetVal(auxkey), "lua")) {
                 /* Won't load the script back in memory anymore. */
             } else if (!strcasecmp(objectGetVal(auxkey), "redis-ver")) {
@@ -4760,6 +4762,8 @@ int rdbWriteHeader(rio *rdb, int req, int rdbver, int rdbflags, rdbSaveInfo *rsi
  * Returns C_OK on success, C_ERR on error. */
 int rdbWriteFooter(rio *rdb, int req) {
     if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && rdbSaveModulesAux(rdb, VALKEYMODULE_AUX_AFTER_RDB) == -1) return C_ERR;
+    /* BLESS protection, after the keys so the loader can match them. */
+    if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && blessRdbSave(rdb) == C_ERR) return C_ERR;
     if (rdbSaveType(rdb, RDB_OPCODE_EOF) == -1) return C_ERR;
     /* RDB checksum field. It will be zero if checksum computation is disabled, the
      * loading code skips the check in this case. */

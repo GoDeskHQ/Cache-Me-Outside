@@ -1,0 +1,58 @@
+{
+    "SET": {
+        "summary": "Protects an existing key from eviction.",
+        "complexity": "O(1)",
+        "group": "generic",
+        "since": "9.2.0",
+        "arity": 4,
+        "container": "BLESS",
+        "function": "blessCommand",
+        "command_flags": [
+            "WRITE",
+            "FAST",
+            "DENYOOM"
+        ],
+        "acl_categories": [
+            "DANGEROUS",
+            "WRITE",
+            "FAST"
+        ],
+        "key_specs": [
+            {
+                "flags": [
+                    "RW"
+                ],
+                "begin_search": {
+                    "index": {
+                        "pos": 2
+                    }
+                },
+                "find_keys": {
+                    "range": {
+                        "lastkey": 0,
+                        "step": 1,
+                        "limit": 0
+                    }
+                }
+            }
+        ],
+        "reply_schema": {
+            "description": "1 if the flag changed, 0 if it was already in that state.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 1
+        },
+        "arguments": [
+            {
+                "name": "key",
+                "type": "key",
+                "key_spec_index": 0
+            },
+            {
+                "name": "no-evict",
+                "type": "pure-token",
+                "token": "NO-EVICT"
+            }
+        ]
+    }
+}

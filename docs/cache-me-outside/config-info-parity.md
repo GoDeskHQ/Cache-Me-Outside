@@ -35,7 +35,7 @@ when the feature lands. INFO fields for features that are not built yet report
 | `backup-sealed-ttl` | `0` | seconds | `BACKUP` lifecycle |
 | `backupdirname` | `backupdir` | directory name only, startup-only | `BACKUP` lifecycle |
 | `preload-file` | empty | `rdb:<path>` or `aof:<path>`, startup-only | Start-up dataset preload |
-| `bitmap-default-roaring` | `no` | yes/no | Roaring bitmaps |
+| `bitmap-default-roaring` | `no` | yes/no | Native roaring bitmap storage (bitmaps are strings today) |
 | `stream-idmp-duration` | `100` | 1-86400 seconds | Idempotent stream producers |
 | `stream-idmp-maxsize` | `100` | 1-10000 | Idempotent stream producers |
 | `stream-stats` | `no` | yes/no | Per-stream statistics |
@@ -73,7 +73,8 @@ when the feature lands. INFO fields for features that are not built yet report
 | stats | `eventloop_off_cpu_events`, `slow_command_off_cpu_events` | See `off-cpu-tracking` |
 | stats | `cluster_incompatible_ops` | Shown when `cluster-compatibility-sample-ratio` is above 0 |
 | stats | `total_net_repl_uncompressed_bytes`, `total_net_repl_decompressed_bytes` | Raw replication bytes sent through compression (primary), and produced by decompression (replica) |
-| stats | `blessed_keys`, `hash_templates`, `hash_template_keys` | `0` until those features land |
+| stats | `blessed_keys` | Keys protected with `BLESS ... NO-EVICT` (all databases) |
+| stats | `hash_templates`, `hash_template_keys` | `0` until shared hash field storage lands |
 | replication (replica) | `master_current_sync_attempts`, `master_total_sync_attempts` | Connection attempts since the link last went down, and in total |
 | replication (replica) | `master_link_up_since_seconds` | Seconds the current link has been up |
 | replication (replica) | `total_disconnect_time_sec` | Seconds spent disconnected from the primary, including the current outage |

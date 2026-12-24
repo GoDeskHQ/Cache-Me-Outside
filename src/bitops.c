@@ -559,6 +559,30 @@ void printBits(unsigned char *p, unsigned long count) {
 #define BITOP_OR 1
 #define BITOP_XOR 2
 #define BITOP_NOT 3
+#define BITOP_DIFF 4  /* X and not any of Y1..Yn */
+#define BITOP_DIFF1 5 /* any of Y1..Yn and not X */
+#define BITOP_ANDOR 6 /* X and any of Y1..Yn */
+#define BITOP_ONE 7   /* set in exactly one source */
+
+/* One output byte for the multi-source operations, at offset j. Missing
+ * bytes of shorter sources count as zero. */
+static unsigned char bitopMultiByte(unsigned long op, unsigned char **src, unsigned long *len,
+                                    unsigned long numkeys, unsigned long j) {
+    unsigned char x = (len[0] <= j) ? 0 : src[0][j];
+    unsigned char any = 0, once = x, many = 0;
+    for (unsigned long i = 1; i < numkeys; i++) {
+        unsigned char b = (len[i] <= j) ? 0 : src[i][j];
+        any |= b;
+        many |= once & b;
+        once = (unsigned char)((once ^ b) & ~many);
+    }
+    switch (op) {
+    case BITOP_DIFF: return x & (unsigned char)~any;
+    case BITOP_DIFF1: return (unsigned char)~x & any;
+    case BITOP_ANDOR: return x & any;
+    default: return once; /* BITOP_ONE */
+    }
+}
 
 #define BITFIELDOP_GET 0
 #define BITFIELDOP_SET 1
@@ -775,6 +799,14 @@ void bitopCommand(client *c) {
         op = BITOP_XOR;
     else if ((opname[0] == 'n' || opname[0] == 'N') && !strcasecmp(opname, "not"))
         op = BITOP_NOT;
+    else if (!strcasecmp(opname, "diff"))
+        op = BITOP_DIFF;
+    else if (!strcasecmp(opname, "diff1"))
+        op = BITOP_DIFF1;
+    else if (!strcasecmp(opname, "andor"))
+        op = BITOP_ANDOR;
+    else if (!strcasecmp(opname, "one"))
+        op = BITOP_ONE;
     else {
         addReplyErrorObject(c, shared.syntaxerr);
         return;
@@ -895,6 +927,10 @@ void bitopCommand(client *c) {
 
         /* j is set to the next byte to process by the previous loop. */
         for (; j < maxlen; j++) {
+            if (op >= BITOP_DIFF) {
+                res[j] = bitopMultiByte(op, src, len, numkeys, j);
+                continue;
+            }
             output = (len[0] <= j) ? 0 : src[0][j];
             if (op == BITOP_NOT) output = ~output;
             for (i = 1; i < numkeys; i++) {
@@ -1428,4 +1464,120 @@ void bitfieldCommand(client *c) {
 
 void bitfieldroCommand(client *c) {
     bitfieldGeneric(c, BITFIELD_FLAG_READONLY);
+}
+
+/* BITROAROP <AND | OR | XOR | NOT | DIFF | DIFF1 | ANDOR | ONE> destkey key [key ...]
+ *
+ * Replication form of a BITOP whose result is meant to be kept as a native
+ * bitmap. This server stores bitmaps as strings only, so it applies BITOP
+ * semantics and stores a string result. */
+void bitroaropCommand(client *c) {
+    char *opname = objectGetVal(c->argv[1]);
+    if ((!strcasecmp(opname, "diff") || !strcasecmp(opname, "diff1") || !strcasecmp(opname, "andor")) &&
+        c->argc < 5) {
+        addReplyError(c, "DIFF, DIFF1 and ANDOR require at least two source keys");
+        return;
+    }
+    bitopCommand(c);
+}
+
+/* BITCONVERT key
+ *
+ * Replication form of a string-to-native-bitmap conversion. This server keeps
+ * bitmaps as strings, so the value, length and TTL are already in the state
+ * the conversion would leave them: strings and missing keys reply OK with no
+ * change, other types are refused. */
+void bitconvertCommand(client *c) {
+    robj *o = lookupKeyWrite(c->db, c->argv[1]);
+    if (checkType(c, o, OBJ_STRING)) return;
+    addReply(c, shared.ok);
+}
+
+/* BITRANGEINTARRAY key start end [BYTE | BIT] [LIMIT count] [ZEROS]
+ *
+ * Returns the offsets of the set bits (clear bits with ZEROS) in the range,
+ * ascending. The range follows BITCOUNT rules and never extends past the
+ * value. With LIMIT the lowest matches are returned; in BYTE units the byte
+ * holding the last counted match is completed, so pages can resume at the
+ * next byte. */
+void bitrangeintarrayCommand(client *c) {
+    long long start, end, limit = -1;
+    int isbit = 0, zeros = 0;
+
+    if (getLongLongFromObjectOrReply(c, c->argv[2], &start, NULL) != C_OK) return;
+    if (getLongLongFromObjectOrReply(c, c->argv[3], &end, NULL) != C_OK) return;
+    for (int j = 4; j < c->argc; j++) {
+        char *opt = objectGetVal(c->argv[j]);
+        if (!strcasecmp(opt, "BIT")) {
+            isbit = 1;
+        } else if (!strcasecmp(opt, "BYTE")) {
+            isbit = 0;
+        } else if (!strcasecmp(opt, "ZEROS")) {
+            zeros = 1;
+        } else if (!strcasecmp(opt, "LIMIT") && j + 1 < c->argc) {
+            if (getLongLongFromObjectOrReply(c, c->argv[++j], &limit, NULL) != C_OK) return;
+            if (limit < 0) {
+                addReplyError(c, "LIMIT can't be negative");
+                return;
+            }
+        } else {
+            addReplyErrorObject(c, shared.syntaxerr);
+            return;
+        }
+    }
+
+    robj *o = lookupKeyRead(c->db, c->argv[1]);
+    if (checkType(c, o, OBJ_STRING)) return;
+    if (o == NULL || limit == 0) {
+        addReply(c, shared.emptyarray);
+        return;
+    }
+
+    long strlen;
+    char llbuf[LONG_STR_SIZE];
+    unsigned char *p = getObjectReadOnlyString(o, &strlen, llbuf);
+    long long totlen = isbit ? (long long)strlen * 8 : strlen;
+
+    if (start < 0 && end < 0 && start > end) {
+        addReply(c, shared.emptyarray);
+        return;
+    }
+    if (start < 0) start = totlen + start;
+    if (end < 0) end = totlen + end;
+    if (start < 0) start = 0;
+    if (end < 0) end = 0;
+    if (end >= totlen) end = totlen - 1;
+    if (totlen == 0 || start > end) {
+        addReply(c, shared.emptyarray);
+        return;
+    }
+
+    /* Work in bit offsets from here on. */
+    long long bstart = isbit ? start : start * 8;
+    long long bend = isbit ? end : end * 8 + 7;
+    unsigned char skip = zeros ? 0xff : 0x00; /* bytes with no match */
+    long long found = 0;
+    long long stop_after_byte = -1; /* BYTE + LIMIT: finish this byte, then stop */
+    void *replylen = addReplyDeferredLen(c);
+
+    for (long long bit = bstart; bit <= bend;) {
+        long long byte = bit >> 3;
+        if ((bit & 7) == 0 && bit + 7 <= bend && p[byte] == skip) {
+            if (stop_after_byte >= 0) break;
+            bit += 8;
+            continue;
+        }
+        int v = (p[byte] >> (7 - (bit & 7))) & 1;
+        if (v != zeros) {
+            addReplyLongLong(c, bit);
+            found++;
+            if (limit > 0 && found >= limit) {
+                if (isbit) break;
+                stop_after_byte = byte;
+            }
+        }
+        bit++;
+        if (stop_after_byte >= 0 && (bit >> 3) != stop_after_byte) break;
+    }
+    setDeferredArrayLen(c, replylen, found);
 }

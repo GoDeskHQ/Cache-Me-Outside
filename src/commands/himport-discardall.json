@@ -1,0 +1,20 @@
+{
+    "DISCARDALL": {
+        "summary": "Removes all fieldsets from this connection.",
+        "complexity": "O(N) where N is the number of fieldsets on the connection.",
+        "group": "hash",
+        "since": "9.2.0",
+        "arity": 2,
+        "container": "HIMPORT",
+        "function": "himportCommand",
+        "acl_categories": [
+            "HASH",
+            "SLOW"
+        ],
+        "reply_schema": {
+            "description": "Number of fieldsets removed.",
+            "type": "integer",
+            "minimum": 0
+        }
+    }
+}
