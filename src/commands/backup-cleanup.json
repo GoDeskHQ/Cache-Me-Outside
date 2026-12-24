@@ -1,0 +1,23 @@
+{
+    "CLEANUP": {
+        "summary": "Deletes the files of a sealed or failed backup.",
+        "complexity": "O(N) where N is the number of backup files.",
+        "group": "server",
+        "since": "9.2.0",
+        "arity": 2,
+        "container": "BACKUP",
+        "function": "backupCommand",
+        "command_flags": [
+            "ADMIN",
+            "NOSCRIPT"
+        ],
+        "acl_categories": [
+            "ADMIN",
+            "DANGEROUS",
+            "SLOW"
+        ],
+        "reply_schema": {
+            "const": "OK"
+        }
+    }
+}

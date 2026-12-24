@@ -21,8 +21,10 @@ RUN make distclean || true \
     && make -j"$(nproc)" BUILD_TLS=yes \
     && make install BUILD_TLS=yes PREFIX=/opt/cmo \
     && make -C modules/timeseries \
+    && make -C modules/array \
     && mkdir -p /opt/cmo/lib \
-    && cp modules/timeseries/timeseries.so /opt/cmo/lib/timeseries.so
+    && cp modules/timeseries/timeseries.so /opt/cmo/lib/timeseries.so \
+    && cp modules/array/array.so /opt/cmo/lib/array.so
 
 FROM debian:bookworm-slim AS runtime
 

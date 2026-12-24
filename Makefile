@@ -7,6 +7,7 @@ default: all
 all:
 	cd src && $(MAKE) all
 	$(MAKE) -C modules/timeseries
+	$(MAKE) -C modules/array
 
 .DEFAULT:
 	cd src && $(MAKE) $@

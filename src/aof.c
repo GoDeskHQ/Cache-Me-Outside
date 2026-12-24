@@ -2549,6 +2549,7 @@ int rewriteAppendOnlyFileRio(rio *aof) {
         kvs_it = NULL;
         /* BLESS protection for the keys just written. */
         if (!blessRewriteAppendOnlyFile(aof, db)) goto werr;
+        if (!setMemberExpireRewriteAppendOnlyFile(aof, db)) goto werr;
     }
     return C_OK;
 

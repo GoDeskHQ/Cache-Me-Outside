@@ -983,6 +983,7 @@ typedef struct serverDb {
     dict *ready_keys;                     /* Blocked keys that received a PUSH */
     dict *watched_keys;                   /* WATCHED keys for MULTI/EXEC CAS */
     hashtable *blessed;                   /* Names of keys protected by BLESS (sds), or NULL */
+    dict *set_member_expires;             /* Set key -> member deadlines (t_set_expire.c), or NULL */
     int id;                               /* Database ID */
     struct {
         long long avg_ttl;    /* Average TTL, just for stats */
@@ -2153,15 +2154,15 @@ struct valkeyServer {
     int array_slice_size;                   /* Stored until the array type lands. */
     int array_sparse_kmax;                  /* Stored until the array type lands. */
     int array_sparse_kmin;                  /* Stored until the array type lands. */
-    long long backup_sealed_ttl;            /* Stored until BACKUP lands (seconds). */
-    char *backupdirname;                    /* Stored until BACKUP lands. */
+    long long backup_sealed_ttl;            /* Seconds after SEAL before a sealed backup is removed (0 = keep). */
+    char *backupdirname;                    /* BACKUP directory, relative to dir. */
     int bitmap_default_roaring;             /* Stored until roaring bitmaps land. */
     int config_rewrite_source_aware;        /* Stored. */
     int key_memory_histograms;              /* Stored. */
     int lazyexpire_nested_arbitrary_keys;   /* Stored. */
     int lookahead;                          /* Stored. */
     int off_cpu_tracking;                   /* Count event loop cycles with >=10ms off-CPU time. */
-    char *preload_file;                     /* Stored until BACKUP/preload lands. */
+    char *preload_file;                     /* rdb:<path> or aof:<manifest> loaded instead of the dataset at startup. */
     long long stream_idmp_duration;         /* Stored until idempotent producers land (seconds). */
     long long stream_idmp_maxsize;          /* Stored until idempotent producers land. */
     int stream_stats;                       /* Stored. */
@@ -3614,6 +3615,18 @@ void blessFreeDb(serverDb *db);
 int blessRdbSave(rio *rdb);
 int blessRdbLoadAux(serverDb **dbarray, robj *auxkey, robj *auxval);
 int blessRewriteAppendOnlyFile(rio *aof, serverDb *db);
+robj *setMemberExpireOnLookup(serverDb *db, robj *key, robj *val);
+void setMemberExpireForget(serverDb *db, robj *key, sds member);
+void setMemberExpireMove(serverDb *db, robj *src, robj *dst, sds member);
+int setMemberExpireKeyHasAny(serverDb *db, robj *key);
+unsigned long long setMemberExpireCount(void);
+void setMemberExpireOnKeyDeleted(serverDb *db, robj *key);
+void setMemberExpireEmptyDb(serverDb *db);
+void setMemberExpireFreeDb(serverDb *db);
+void setMemberExpireCron(void);
+int setMemberExpireRdbSave(rio *rdb);
+int setMemberExpireRdbLoadAux(serverDb **dbarray, robj *auxkey, robj *auxval);
+int setMemberExpireRewriteAppendOnlyFile(rio *aof, serverDb *db);
 void streamIdmpRdbBegin(void);
 void streamIdmpRdbNoteKey(int dbid, robj *key, robj *val);
 int streamIdmpRdbSave(rio *rdb);
@@ -3667,6 +3680,7 @@ void restartAOFAfterSYNC(void);
 void aofLoadManifestFromDisk(void);
 void aofOpenIfNeededOnServerStart(void);
 void aofManifestFree(aofManifest *am);
+aofManifest *aofLoadManifestFromFile(sds am_filepath);
 int aofDelHistoryFiles(void);
 int aofRewriteLimited(void);
 int rewriteSlotToAppendOnlyFileRio(rio *aof, int db_num, int hashslot, size_t *key_count);
@@ -3942,6 +3956,7 @@ sds setTypeNextObject(setTypeIterator *si);
 int setTypeRandomElement(robj *setobj, char **str, size_t *len, int64_t *llele);
 unsigned long setTypeSize(const robj *subject);
 void setTypeConvert(robj *subject, int enc);
+void setTypeMaybeConvert(robj *set, size_t size_hint);
 int setTypeConvertAndExpand(robj *setobj, int enc, unsigned long cap, int panic);
 robj *setTypeDup(robj *o);
 
@@ -4467,6 +4482,20 @@ void bitrangeintarrayCommand(client *c);
 void digestCommand(client *c);
 void himportCommand(client *c);
 void blessCommand(client *c);
+void backupCommand(client *c);
+void backupCron(void);
+int backupInProgress(void);
+int backupPreload(void);
+void sexpireCommand(client *c);
+void spexpireCommand(client *c);
+void sexpireatCommand(client *c);
+void spexpireatCommand(client *c);
+void sttlCommand(client *c);
+void spttlCommand(client *c);
+void sexpiretimeCommand(client *c);
+void spexpiretimeCommand(client *c);
+void spersistCommand(client *c);
+void saddexCommand(client *c);
 void sinterstoreCommand(client *c);
 void sunionCommand(client *c);
 void sunionstoreCommand(client *c);

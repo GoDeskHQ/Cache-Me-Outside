@@ -8184,6 +8184,154 @@ struct COMMAND_STRUCT ACL_Subcommands[] = {
 #define ACL_Keyspecs NULL
 #endif
 
+/********** BACKUP ABORT ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* BACKUP ABORT history */
+#define BACKUP_ABORT_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* BACKUP ABORT tips */
+#define BACKUP_ABORT_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* BACKUP ABORT key specs */
+#define BACKUP_ABORT_Keyspecs NULL
+#endif
+
+/********** BACKUP CLEANUP ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* BACKUP CLEANUP history */
+#define BACKUP_CLEANUP_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* BACKUP CLEANUP tips */
+#define BACKUP_CLEANUP_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* BACKUP CLEANUP key specs */
+#define BACKUP_CLEANUP_Keyspecs NULL
+#endif
+
+/********** BACKUP HELP ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* BACKUP HELP history */
+#define BACKUP_HELP_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* BACKUP HELP tips */
+#define BACKUP_HELP_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* BACKUP HELP key specs */
+#define BACKUP_HELP_Keyspecs NULL
+#endif
+
+/********** BACKUP LIST ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* BACKUP LIST history */
+#define BACKUP_LIST_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* BACKUP LIST tips */
+#define BACKUP_LIST_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* BACKUP LIST key specs */
+#define BACKUP_LIST_Keyspecs NULL
+#endif
+
+/********** BACKUP SEAL ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* BACKUP SEAL history */
+#define BACKUP_SEAL_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* BACKUP SEAL tips */
+#define BACKUP_SEAL_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* BACKUP SEAL key specs */
+#define BACKUP_SEAL_Keyspecs NULL
+#endif
+
+/********** BACKUP START ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* BACKUP START history */
+#define BACKUP_START_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* BACKUP START tips */
+#define BACKUP_START_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* BACKUP START key specs */
+#define BACKUP_START_Keyspecs NULL
+#endif
+
+/********** BACKUP STATUS ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* BACKUP STATUS history */
+#define BACKUP_STATUS_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* BACKUP STATUS tips */
+#define BACKUP_STATUS_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* BACKUP STATUS key specs */
+#define BACKUP_STATUS_Keyspecs NULL
+#endif
+
+/* BACKUP command table */
+struct COMMAND_STRUCT BACKUP_Subcommands[] = {
+{MAKE_CMD("abort","Stops the running backup.","O(1)","9.2.0",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,BACKUP_ABORT_History,0,BACKUP_ABORT_Tips,0,backupCommand,2,CMD_ADMIN|CMD_NOSCRIPT,ACL_CATEGORY_ADMIN|ACL_CATEGORY_DANGEROUS|ACL_CATEGORY_SLOW,NULL,BACKUP_ABORT_Keyspecs,0,NULL,0)},
+{MAKE_CMD("cleanup","Deletes the files of a sealed or failed backup.","O(N) where N is the number of backup files.","9.2.0",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,BACKUP_CLEANUP_History,0,BACKUP_CLEANUP_Tips,0,backupCommand,2,CMD_ADMIN|CMD_NOSCRIPT,ACL_CATEGORY_ADMIN|ACL_CATEGORY_DANGEROUS|ACL_CATEGORY_SLOW,NULL,BACKUP_CLEANUP_Keyspecs,0,NULL,0)},
+{MAKE_CMD("help","Returns helpful text about the different subcommands.","O(1)","9.2.0",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,BACKUP_HELP_History,0,BACKUP_HELP_Tips,0,backupCommand,2,CMD_LOADING|CMD_STALE,ACL_CATEGORY_SLOW,NULL,BACKUP_HELP_Keyspecs,0,NULL,0)},
+{MAKE_CMD("list","Returns the absolute paths of the backup files.","O(1)","9.2.0",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,BACKUP_LIST_History,0,BACKUP_LIST_Tips,0,backupCommand,2,CMD_ADMIN|CMD_NOSCRIPT|CMD_LOADING|CMD_STALE,ACL_CATEGORY_ADMIN|ACL_CATEGORY_DANGEROUS|ACL_CATEGORY_SLOW,NULL,BACKUP_LIST_Keyspecs,0,NULL,0)},
+{MAKE_CMD("seal","Completes the running backup and writes its manifest.","O(1)","9.2.0",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,BACKUP_SEAL_History,0,BACKUP_SEAL_Tips,0,backupCommand,2,CMD_ADMIN|CMD_NOSCRIPT,ACL_CATEGORY_ADMIN|ACL_CATEGORY_DANGEROUS|ACL_CATEGORY_SLOW,NULL,BACKUP_SEAL_Keyspecs,0,NULL,0)},
+{MAKE_CMD("start","Starts a backup built from a new AOF base and the incremental files that follow it.","O(1)","9.2.0",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,BACKUP_START_History,0,BACKUP_START_Tips,0,backupCommand,2,CMD_ADMIN|CMD_NOSCRIPT,ACL_CATEGORY_ADMIN|ACL_CATEGORY_DANGEROUS|ACL_CATEGORY_SLOW,NULL,BACKUP_START_Keyspecs,0,NULL,0)},
+{MAKE_CMD("status","Returns the state of the current backup.","O(1)","9.2.0",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,BACKUP_STATUS_History,0,BACKUP_STATUS_Tips,0,backupCommand,2,CMD_ADMIN|CMD_NOSCRIPT|CMD_LOADING|CMD_STALE,ACL_CATEGORY_ADMIN|ACL_CATEGORY_DANGEROUS|ACL_CATEGORY_SLOW,NULL,BACKUP_STATUS_Keyspecs,0,NULL,0)},
+{0}
+};
+
+/********** BACKUP ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* BACKUP history */
+#define BACKUP_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* BACKUP tips */
+#define BACKUP_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* BACKUP key specs */
+#define BACKUP_Keyspecs NULL
+#endif
+
 /********** BGREWRITEAOF ********************/
 
 #ifndef SKIP_CMD_HISTORY_TABLE
@@ -10033,6 +10181,54 @@ struct COMMAND_ARG SADD_Args[] = {
 {MAKE_ARG("member",ARG_TYPE_STRING,-1,NULL,NULL,NULL,CMD_ARG_MULTIPLE,0,NULL)},
 };
 
+/********** SADDEX ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* SADDEX history */
+#define SADDEX_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* SADDEX tips */
+#define SADDEX_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* SADDEX key specs */
+keySpec SADDEX_Keyspecs[1] = {
+{NULL,CMD_KEY_RW|CMD_KEY_INSERT,KSPEC_BS_INDEX,.bs.index={1},KSPEC_FK_RANGE,.fk.range={0,1,0}}
+};
+#endif
+
+/* SADDEX member_condition argument table */
+struct COMMAND_ARG SADDEX_member_condition_Subargs[] = {
+{MAKE_ARG("mnx",ARG_TYPE_PURE_TOKEN,-1,"MNX",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("mxx",ARG_TYPE_PURE_TOKEN,-1,"MXX",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+};
+
+/* SADDEX expiration argument table */
+struct COMMAND_ARG SADDEX_expiration_Subargs[] = {
+{MAKE_ARG("seconds",ARG_TYPE_INTEGER,-1,"EX",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("milliseconds",ARG_TYPE_INTEGER,-1,"PX",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("unix-time-seconds",ARG_TYPE_UNIX_TIME,-1,"EXAT",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("unix-time-milliseconds",ARG_TYPE_UNIX_TIME,-1,"PXAT",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("keepttl",ARG_TYPE_PURE_TOKEN,-1,"KEEPTTL",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+};
+
+/* SADDEX members argument table */
+struct COMMAND_ARG SADDEX_members_Subargs[] = {
+{MAKE_ARG("nummembers",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("member",ARG_TYPE_STRING,-1,NULL,NULL,NULL,CMD_ARG_MULTIPLE,0,NULL)},
+};
+
+/* SADDEX argument table */
+struct COMMAND_ARG SADDEX_Args[] = {
+{MAKE_ARG("key",ARG_TYPE_KEY,0,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("member-condition",ARG_TYPE_ONEOF,-1,NULL,NULL,NULL,CMD_ARG_OPTIONAL,2,NULL),.subargs=SADDEX_member_condition_Subargs},
+{MAKE_ARG("expiration",ARG_TYPE_ONEOF,-1,NULL,NULL,NULL,CMD_ARG_OPTIONAL,5,NULL),.subargs=SADDEX_expiration_Subargs},
+{MAKE_ARG("members",ARG_TYPE_BLOCK,-1,"MEMBERS",NULL,NULL,CMD_ARG_NONE,2,NULL),.subargs=SADDEX_members_Subargs},
+};
+
 /********** SCARD ********************/
 
 #ifndef SKIP_CMD_HISTORY_TABLE
@@ -10132,6 +10328,119 @@ keySpec SDIFFSTORE_Keyspecs[2] = {
 struct COMMAND_ARG SDIFFSTORE_Args[] = {
 {MAKE_ARG("destination",ARG_TYPE_KEY,0,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
 {MAKE_ARG("key",ARG_TYPE_KEY,1,NULL,NULL,NULL,CMD_ARG_MULTIPLE,0,NULL)},
+};
+
+/********** SEXPIRE ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* SEXPIRE history */
+#define SEXPIRE_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* SEXPIRE tips */
+#define SEXPIRE_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* SEXPIRE key specs */
+keySpec SEXPIRE_Keyspecs[1] = {
+{NULL,CMD_KEY_RW|CMD_KEY_UPDATE,KSPEC_BS_INDEX,.bs.index={1},KSPEC_FK_RANGE,.fk.range={0,1,0}}
+};
+#endif
+
+/* SEXPIRE condition argument table */
+struct COMMAND_ARG SEXPIRE_condition_Subargs[] = {
+{MAKE_ARG("nx",ARG_TYPE_PURE_TOKEN,-1,"NX",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("xx",ARG_TYPE_PURE_TOKEN,-1,"XX",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("gt",ARG_TYPE_PURE_TOKEN,-1,"GT",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("lt",ARG_TYPE_PURE_TOKEN,-1,"LT",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+};
+
+/* SEXPIRE members argument table */
+struct COMMAND_ARG SEXPIRE_members_Subargs[] = {
+{MAKE_ARG("nummembers",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("member",ARG_TYPE_STRING,-1,NULL,NULL,NULL,CMD_ARG_MULTIPLE,0,NULL)},
+};
+
+/* SEXPIRE argument table */
+struct COMMAND_ARG SEXPIRE_Args[] = {
+{MAKE_ARG("key",ARG_TYPE_KEY,0,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("seconds",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("condition",ARG_TYPE_ONEOF,-1,NULL,NULL,NULL,CMD_ARG_OPTIONAL,4,NULL),.subargs=SEXPIRE_condition_Subargs},
+{MAKE_ARG("members",ARG_TYPE_BLOCK,-1,"MEMBERS",NULL,NULL,CMD_ARG_NONE,2,NULL),.subargs=SEXPIRE_members_Subargs},
+};
+
+/********** SEXPIREAT ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* SEXPIREAT history */
+#define SEXPIREAT_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* SEXPIREAT tips */
+#define SEXPIREAT_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* SEXPIREAT key specs */
+keySpec SEXPIREAT_Keyspecs[1] = {
+{NULL,CMD_KEY_RW|CMD_KEY_UPDATE,KSPEC_BS_INDEX,.bs.index={1},KSPEC_FK_RANGE,.fk.range={0,1,0}}
+};
+#endif
+
+/* SEXPIREAT condition argument table */
+struct COMMAND_ARG SEXPIREAT_condition_Subargs[] = {
+{MAKE_ARG("nx",ARG_TYPE_PURE_TOKEN,-1,"NX",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("xx",ARG_TYPE_PURE_TOKEN,-1,"XX",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("gt",ARG_TYPE_PURE_TOKEN,-1,"GT",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("lt",ARG_TYPE_PURE_TOKEN,-1,"LT",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+};
+
+/* SEXPIREAT members argument table */
+struct COMMAND_ARG SEXPIREAT_members_Subargs[] = {
+{MAKE_ARG("nummembers",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("member",ARG_TYPE_STRING,-1,NULL,NULL,NULL,CMD_ARG_MULTIPLE,0,NULL)},
+};
+
+/* SEXPIREAT argument table */
+struct COMMAND_ARG SEXPIREAT_Args[] = {
+{MAKE_ARG("key",ARG_TYPE_KEY,0,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("unix-time-seconds",ARG_TYPE_UNIX_TIME,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("condition",ARG_TYPE_ONEOF,-1,NULL,NULL,NULL,CMD_ARG_OPTIONAL,4,NULL),.subargs=SEXPIREAT_condition_Subargs},
+{MAKE_ARG("members",ARG_TYPE_BLOCK,-1,"MEMBERS",NULL,NULL,CMD_ARG_NONE,2,NULL),.subargs=SEXPIREAT_members_Subargs},
+};
+
+/********** SEXPIRETIME ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* SEXPIRETIME history */
+#define SEXPIRETIME_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* SEXPIRETIME tips */
+#define SEXPIRETIME_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* SEXPIRETIME key specs */
+keySpec SEXPIRETIME_Keyspecs[1] = {
+{NULL,CMD_KEY_RO|CMD_KEY_ACCESS,KSPEC_BS_INDEX,.bs.index={1},KSPEC_FK_RANGE,.fk.range={0,1,0}}
+};
+#endif
+
+/* SEXPIRETIME members argument table */
+struct COMMAND_ARG SEXPIRETIME_members_Subargs[] = {
+{MAKE_ARG("nummembers",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("member",ARG_TYPE_STRING,-1,NULL,NULL,NULL,CMD_ARG_MULTIPLE,0,NULL)},
+};
+
+/* SEXPIRETIME argument table */
+struct COMMAND_ARG SEXPIRETIME_Args[] = {
+{MAKE_ARG("key",ARG_TYPE_KEY,0,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("members",ARG_TYPE_BLOCK,-1,"MEMBERS",NULL,NULL,CMD_ARG_NONE,2,NULL),.subargs=SEXPIRETIME_members_Subargs},
 };
 
 /********** SINTER ********************/
@@ -10316,6 +10625,150 @@ struct COMMAND_ARG SMOVE_Args[] = {
 {MAKE_ARG("member",ARG_TYPE_STRING,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
 };
 
+/********** SPERSIST ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* SPERSIST history */
+#define SPERSIST_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* SPERSIST tips */
+#define SPERSIST_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* SPERSIST key specs */
+keySpec SPERSIST_Keyspecs[1] = {
+{NULL,CMD_KEY_RW|CMD_KEY_UPDATE,KSPEC_BS_INDEX,.bs.index={1},KSPEC_FK_RANGE,.fk.range={0,1,0}}
+};
+#endif
+
+/* SPERSIST members argument table */
+struct COMMAND_ARG SPERSIST_members_Subargs[] = {
+{MAKE_ARG("nummembers",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("member",ARG_TYPE_STRING,-1,NULL,NULL,NULL,CMD_ARG_MULTIPLE,0,NULL)},
+};
+
+/* SPERSIST argument table */
+struct COMMAND_ARG SPERSIST_Args[] = {
+{MAKE_ARG("key",ARG_TYPE_KEY,0,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("members",ARG_TYPE_BLOCK,-1,"MEMBERS",NULL,NULL,CMD_ARG_NONE,2,NULL),.subargs=SPERSIST_members_Subargs},
+};
+
+/********** SPEXPIRE ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* SPEXPIRE history */
+#define SPEXPIRE_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* SPEXPIRE tips */
+#define SPEXPIRE_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* SPEXPIRE key specs */
+keySpec SPEXPIRE_Keyspecs[1] = {
+{NULL,CMD_KEY_RW|CMD_KEY_UPDATE,KSPEC_BS_INDEX,.bs.index={1},KSPEC_FK_RANGE,.fk.range={0,1,0}}
+};
+#endif
+
+/* SPEXPIRE condition argument table */
+struct COMMAND_ARG SPEXPIRE_condition_Subargs[] = {
+{MAKE_ARG("nx",ARG_TYPE_PURE_TOKEN,-1,"NX",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("xx",ARG_TYPE_PURE_TOKEN,-1,"XX",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("gt",ARG_TYPE_PURE_TOKEN,-1,"GT",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("lt",ARG_TYPE_PURE_TOKEN,-1,"LT",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+};
+
+/* SPEXPIRE members argument table */
+struct COMMAND_ARG SPEXPIRE_members_Subargs[] = {
+{MAKE_ARG("nummembers",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("member",ARG_TYPE_STRING,-1,NULL,NULL,NULL,CMD_ARG_MULTIPLE,0,NULL)},
+};
+
+/* SPEXPIRE argument table */
+struct COMMAND_ARG SPEXPIRE_Args[] = {
+{MAKE_ARG("key",ARG_TYPE_KEY,0,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("milliseconds",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("condition",ARG_TYPE_ONEOF,-1,NULL,NULL,NULL,CMD_ARG_OPTIONAL,4,NULL),.subargs=SPEXPIRE_condition_Subargs},
+{MAKE_ARG("members",ARG_TYPE_BLOCK,-1,"MEMBERS",NULL,NULL,CMD_ARG_NONE,2,NULL),.subargs=SPEXPIRE_members_Subargs},
+};
+
+/********** SPEXPIREAT ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* SPEXPIREAT history */
+#define SPEXPIREAT_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* SPEXPIREAT tips */
+#define SPEXPIREAT_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* SPEXPIREAT key specs */
+keySpec SPEXPIREAT_Keyspecs[1] = {
+{NULL,CMD_KEY_RW|CMD_KEY_UPDATE,KSPEC_BS_INDEX,.bs.index={1},KSPEC_FK_RANGE,.fk.range={0,1,0}}
+};
+#endif
+
+/* SPEXPIREAT condition argument table */
+struct COMMAND_ARG SPEXPIREAT_condition_Subargs[] = {
+{MAKE_ARG("nx",ARG_TYPE_PURE_TOKEN,-1,"NX",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("xx",ARG_TYPE_PURE_TOKEN,-1,"XX",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("gt",ARG_TYPE_PURE_TOKEN,-1,"GT",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("lt",ARG_TYPE_PURE_TOKEN,-1,"LT",NULL,NULL,CMD_ARG_NONE,0,NULL)},
+};
+
+/* SPEXPIREAT members argument table */
+struct COMMAND_ARG SPEXPIREAT_members_Subargs[] = {
+{MAKE_ARG("nummembers",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("member",ARG_TYPE_STRING,-1,NULL,NULL,NULL,CMD_ARG_MULTIPLE,0,NULL)},
+};
+
+/* SPEXPIREAT argument table */
+struct COMMAND_ARG SPEXPIREAT_Args[] = {
+{MAKE_ARG("key",ARG_TYPE_KEY,0,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("unix-time-milliseconds",ARG_TYPE_UNIX_TIME,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("condition",ARG_TYPE_ONEOF,-1,NULL,NULL,NULL,CMD_ARG_OPTIONAL,4,NULL),.subargs=SPEXPIREAT_condition_Subargs},
+{MAKE_ARG("members",ARG_TYPE_BLOCK,-1,"MEMBERS",NULL,NULL,CMD_ARG_NONE,2,NULL),.subargs=SPEXPIREAT_members_Subargs},
+};
+
+/********** SPEXPIRETIME ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* SPEXPIRETIME history */
+#define SPEXPIRETIME_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* SPEXPIRETIME tips */
+#define SPEXPIRETIME_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* SPEXPIRETIME key specs */
+keySpec SPEXPIRETIME_Keyspecs[1] = {
+{NULL,CMD_KEY_RO|CMD_KEY_ACCESS,KSPEC_BS_INDEX,.bs.index={1},KSPEC_FK_RANGE,.fk.range={0,1,0}}
+};
+#endif
+
+/* SPEXPIRETIME members argument table */
+struct COMMAND_ARG SPEXPIRETIME_members_Subargs[] = {
+{MAKE_ARG("nummembers",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("member",ARG_TYPE_STRING,-1,NULL,NULL,NULL,CMD_ARG_MULTIPLE,0,NULL)},
+};
+
+/* SPEXPIRETIME argument table */
+struct COMMAND_ARG SPEXPIRETIME_Args[] = {
+{MAKE_ARG("key",ARG_TYPE_KEY,0,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("members",ARG_TYPE_BLOCK,-1,"MEMBERS",NULL,NULL,CMD_ARG_NONE,2,NULL),.subargs=SPEXPIRETIME_members_Subargs},
+};
+
 /********** SPOP ********************/
 
 #ifndef SKIP_CMD_HISTORY_TABLE
@@ -10343,6 +10796,37 @@ keySpec SPOP_Keyspecs[1] = {
 struct COMMAND_ARG SPOP_Args[] = {
 {MAKE_ARG("key",ARG_TYPE_KEY,0,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
 {MAKE_ARG("count",ARG_TYPE_INTEGER,-1,NULL,NULL,"3.2.0",CMD_ARG_OPTIONAL,0,NULL)},
+};
+
+/********** SPTTL ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* SPTTL history */
+#define SPTTL_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* SPTTL tips */
+#define SPTTL_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* SPTTL key specs */
+keySpec SPTTL_Keyspecs[1] = {
+{NULL,CMD_KEY_RO|CMD_KEY_ACCESS,KSPEC_BS_INDEX,.bs.index={1},KSPEC_FK_RANGE,.fk.range={0,1,0}}
+};
+#endif
+
+/* SPTTL members argument table */
+struct COMMAND_ARG SPTTL_members_Subargs[] = {
+{MAKE_ARG("nummembers",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("member",ARG_TYPE_STRING,-1,NULL,NULL,NULL,CMD_ARG_MULTIPLE,0,NULL)},
+};
+
+/* SPTTL argument table */
+struct COMMAND_ARG SPTTL_Args[] = {
+{MAKE_ARG("key",ARG_TYPE_KEY,0,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("members",ARG_TYPE_BLOCK,-1,"MEMBERS",NULL,NULL,CMD_ARG_NONE,2,NULL),.subargs=SPTTL_members_Subargs},
 };
 
 /********** SRANDMEMBER ********************/
@@ -10428,6 +10912,37 @@ struct COMMAND_ARG SSCAN_Args[] = {
 {MAKE_ARG("cursor",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
 {MAKE_ARG("pattern",ARG_TYPE_PATTERN,-1,"MATCH",NULL,NULL,CMD_ARG_OPTIONAL,0,NULL)},
 {MAKE_ARG("count",ARG_TYPE_INTEGER,-1,"COUNT",NULL,NULL,CMD_ARG_OPTIONAL,0,NULL)},
+};
+
+/********** STTL ********************/
+
+#ifndef SKIP_CMD_HISTORY_TABLE
+/* STTL history */
+#define STTL_History NULL
+#endif
+
+#ifndef SKIP_CMD_TIPS_TABLE
+/* STTL tips */
+#define STTL_Tips NULL
+#endif
+
+#ifndef SKIP_CMD_KEY_SPECS_TABLE
+/* STTL key specs */
+keySpec STTL_Keyspecs[1] = {
+{NULL,CMD_KEY_RO|CMD_KEY_ACCESS,KSPEC_BS_INDEX,.bs.index={1},KSPEC_FK_RANGE,.fk.range={0,1,0}}
+};
+#endif
+
+/* STTL members argument table */
+struct COMMAND_ARG STTL_members_Subargs[] = {
+{MAKE_ARG("nummembers",ARG_TYPE_INTEGER,-1,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("member",ARG_TYPE_STRING,-1,NULL,NULL,NULL,CMD_ARG_MULTIPLE,0,NULL)},
+};
+
+/* STTL argument table */
+struct COMMAND_ARG STTL_Args[] = {
+{MAKE_ARG("key",ARG_TYPE_KEY,0,NULL,NULL,NULL,CMD_ARG_NONE,0,NULL)},
+{MAKE_ARG("members",ARG_TYPE_BLOCK,-1,"MEMBERS",NULL,NULL,CMD_ARG_NONE,2,NULL),.subargs=STTL_members_Subargs},
 };
 
 /********** SUNION ********************/
@@ -13788,6 +14303,7 @@ struct COMMAND_STRUCT serverCommandTable[] = {
 {MAKE_CMD("sentinel","A container for Sentinel commands.","Depends on subcommand.","2.8.4",CMD_DOC_NONE,NULL,NULL,"sentinel",COMMAND_GROUP_SENTINEL,SENTINEL_History,0,SENTINEL_Tips,0,NULL,-2,CMD_ADMIN|CMD_SENTINEL|CMD_ONLY_SENTINEL,ACL_CATEGORY_ADMIN|ACL_CATEGORY_DANGEROUS|ACL_CATEGORY_SLOW,NULL,SENTINEL_Keyspecs,0,NULL,0),.subcommands=SENTINEL_Subcommands},
 /* server */
 {MAKE_CMD("acl","A container for Access List Control commands.","Depends on subcommand.","6.0.0",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,ACL_History,0,ACL_Tips,0,NULL,-2,CMD_SENTINEL,ACL_CATEGORY_SLOW,NULL,ACL_Keyspecs,0,NULL,0),.subcommands=ACL_Subcommands},
+{MAKE_CMD("backup","A container for backup commands.","Depends on subcommand.","9.2.0",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,BACKUP_History,0,BACKUP_Tips,0,NULL,-2,0,ACL_CATEGORY_SLOW,NULL,BACKUP_Keyspecs,0,NULL,0),.subcommands=BACKUP_Subcommands},
 {MAKE_CMD("bgrewriteaof","Asynchronously rewrites the append-only file to disk.","O(1)","1.0.0",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,BGREWRITEAOF_History,0,BGREWRITEAOF_Tips,0,bgrewriteaofCommand,1,CMD_NO_ASYNC_LOADING|CMD_ADMIN|CMD_NOSCRIPT,ACL_CATEGORY_ADMIN|ACL_CATEGORY_DANGEROUS|ACL_CATEGORY_SLOW,NULL,BGREWRITEAOF_Keyspecs,0,NULL,0)},
 {MAKE_CMD("bgsave","Asynchronously saves the database(s) to disk.","O(1)","1.0.0",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,BGSAVE_History,2,BGSAVE_Tips,0,bgsaveCommand,-1,CMD_NO_ASYNC_LOADING|CMD_ADMIN|CMD_NOSCRIPT,ACL_CATEGORY_ADMIN|ACL_CATEGORY_DANGEROUS|ACL_CATEGORY_SLOW,NULL,BGSAVE_Keyspecs,0,NULL,1),.args=BGSAVE_Args},
 {MAKE_CMD("command","Returns detailed information about all commands.","O(N) where N is the total number of commands","2.8.13",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,COMMAND_History,0,COMMAND_Tips,1,commandCommand,-1,CMD_LOADING|CMD_STALE|CMD_SENTINEL,ACL_CATEGORY_CONNECTION|ACL_CATEGORY_SLOW,NULL,COMMAND_Keyspecs,0,NULL,0),.subcommands=COMMAND_Subcommands},
@@ -13821,10 +14337,14 @@ struct COMMAND_STRUCT serverCommandTable[] = {
 {MAKE_CMD("time","Returns the server time.","O(1)","2.6.0",CMD_DOC_NONE,NULL,NULL,"server",COMMAND_GROUP_SERVER,TIME_History,0,TIME_Tips,1,timeCommand,1,CMD_LOADING|CMD_STALE|CMD_FAST,ACL_CATEGORY_FAST,NULL,TIME_Keyspecs,0,NULL,0)},
 /* set */
 {MAKE_CMD("sadd","Adds one or more members to a set. Creates the key if it doesn't exist.","O(1) for each element added, so O(N) to add N elements when the command is called with multiple arguments.","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SADD_History,1,SADD_Tips,0,saddCommand,-3,CMD_WRITE|CMD_DENYOOM|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_WRITE,NULL,SADD_Keyspecs,1,NULL,2),.args=SADD_Args},
+{MAKE_CMD("saddex","Adds members to a set and sets, keeps or clears their expiration time.","O(N) where N is the number of specified members.","9.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SADDEX_History,0,SADDEX_Tips,0,saddexCommand,-5,CMD_WRITE|CMD_DENYOOM|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_WRITE,NULL,SADDEX_Keyspecs,1,NULL,4),.args=SADDEX_Args},
 {MAKE_CMD("scard","Returns the number of members in a set.","O(1)","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SCARD_History,0,SCARD_Tips,0,scardCommand,2,CMD_READONLY|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_READ|ACL_CATEGORY_SET,NULL,SCARD_Keyspecs,1,NULL,1),.args=SCARD_Args},
 {MAKE_CMD("sdiff","Returns the difference of multiple sets.","O(N) where N is the total number of elements in all given sets.","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SDIFF_History,0,SDIFF_Tips,1,sdiffCommand,-2,CMD_READONLY,ACL_CATEGORY_READ|ACL_CATEGORY_SET|ACL_CATEGORY_SLOW,NULL,SDIFF_Keyspecs,1,NULL,1),.args=SDIFF_Args},
 {MAKE_CMD("sdiffcard","Returns the number of members of the first set that are in none of the other sets.","O(N) where N is the total number of elements in all given sets.","9.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SDIFFCARD_History,0,SDIFFCARD_Tips,0,sdiffCardCommand,-3,CMD_READONLY,ACL_CATEGORY_READ|ACL_CATEGORY_SET|ACL_CATEGORY_SLOW,NULL,SDIFFCARD_Keyspecs,1,sintercardGetKeys,3),.args=SDIFFCARD_Args},
 {MAKE_CMD("sdiffstore","Stores the difference of multiple sets in a key.","O(N) where N is the total number of elements in all given sets.","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SDIFFSTORE_History,0,SDIFFSTORE_Tips,0,sdiffstoreCommand,-3,CMD_WRITE|CMD_DENYOOM,ACL_CATEGORY_SET|ACL_CATEGORY_SLOW|ACL_CATEGORY_WRITE,NULL,SDIFFSTORE_Keyspecs,2,NULL,2),.args=SDIFFSTORE_Args},
+{MAKE_CMD("sexpire","Sets an expiration time on set members.","O(N) where N is the number of specified members.","9.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SEXPIRE_History,0,SEXPIRE_Tips,0,sexpireCommand,-6,CMD_WRITE|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_WRITE,NULL,SEXPIRE_Keyspecs,1,NULL,4),.args=SEXPIRE_Args},
+{MAKE_CMD("sexpireat","Sets an absolute expiration time on set members.","O(N) where N is the number of specified members.","9.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SEXPIREAT_History,0,SEXPIREAT_Tips,0,sexpireatCommand,-6,CMD_WRITE|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_WRITE,NULL,SEXPIREAT_Keyspecs,1,NULL,4),.args=SEXPIREAT_Args},
+{MAKE_CMD("sexpiretime","Returns the expiration Unix time in seconds of set members.","O(N) where N is the number of specified members.","9.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SEXPIRETIME_History,0,SEXPIRETIME_Tips,0,sexpiretimeCommand,-5,CMD_READONLY|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_READ,NULL,SEXPIRETIME_Keyspecs,1,NULL,2),.args=SEXPIRETIME_Args},
 {MAKE_CMD("sinter","Returns the intersect of multiple sets.","O(N*M) worst case where N is the cardinality of the smallest set and M is the number of sets.","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SINTER_History,0,SINTER_Tips,1,sinterCommand,-2,CMD_READONLY,ACL_CATEGORY_READ|ACL_CATEGORY_SET|ACL_CATEGORY_SLOW,NULL,SINTER_Keyspecs,1,NULL,1),.args=SINTER_Args},
 {MAKE_CMD("sintercard","Returns the number of members of the intersect of multiple sets.","O(N*M) worst case where N is the cardinality of the smallest set and M is the number of sets.","7.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SINTERCARD_History,0,SINTERCARD_Tips,0,sinterCardCommand,-3,CMD_READONLY,ACL_CATEGORY_READ|ACL_CATEGORY_SET|ACL_CATEGORY_SLOW,NULL,SINTERCARD_Keyspecs,1,sintercardGetKeys,3),.args=SINTERCARD_Args},
 {MAKE_CMD("sinterstore","Stores the intersect of multiple sets in a key.","O(N*M) worst case where N is the cardinality of the smallest set and M is the number of sets.","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SINTERSTORE_History,0,SINTERSTORE_Tips,0,sinterstoreCommand,-3,CMD_WRITE|CMD_DENYOOM,ACL_CATEGORY_SET|ACL_CATEGORY_SLOW|ACL_CATEGORY_WRITE,NULL,SINTERSTORE_Keyspecs,2,NULL,2),.args=SINTERSTORE_Args},
@@ -13832,10 +14352,16 @@ struct COMMAND_STRUCT serverCommandTable[] = {
 {MAKE_CMD("smembers","Returns all members of a set.","O(N) where N is the set cardinality.","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SMEMBERS_History,0,SMEMBERS_Tips,1,sinterCommand,2,CMD_READONLY,ACL_CATEGORY_READ|ACL_CATEGORY_SET|ACL_CATEGORY_SLOW,NULL,SMEMBERS_Keyspecs,1,NULL,1),.args=SMEMBERS_Args},
 {MAKE_CMD("smismember","Determines whether multiple members belong to a set.","O(N) where N is the number of elements being checked for membership","6.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SMISMEMBER_History,0,SMISMEMBER_Tips,0,smismemberCommand,-3,CMD_READONLY|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_READ|ACL_CATEGORY_SET,NULL,SMISMEMBER_Keyspecs,1,NULL,2),.args=SMISMEMBER_Args,.member_arg_index=2},
 {MAKE_CMD("smove","Moves a member from one set to another.","O(1)","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SMOVE_History,0,SMOVE_Tips,0,smoveCommand,4,CMD_WRITE|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_WRITE,NULL,SMOVE_Keyspecs,2,NULL,3),.args=SMOVE_Args},
+{MAKE_CMD("spersist","Removes the expiration time of set members.","O(N) where N is the number of specified members.","9.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SPERSIST_History,0,SPERSIST_Tips,0,spersistCommand,-5,CMD_WRITE|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_WRITE,NULL,SPERSIST_Keyspecs,1,NULL,2),.args=SPERSIST_Args},
+{MAKE_CMD("spexpire","Sets an expiration time on set members.","O(N) where N is the number of specified members.","9.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SPEXPIRE_History,0,SPEXPIRE_Tips,0,spexpireCommand,-6,CMD_WRITE|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_WRITE,NULL,SPEXPIRE_Keyspecs,1,NULL,4),.args=SPEXPIRE_Args},
+{MAKE_CMD("spexpireat","Sets an absolute expiration time on set members.","O(N) where N is the number of specified members.","9.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SPEXPIREAT_History,0,SPEXPIREAT_Tips,0,spexpireatCommand,-6,CMD_WRITE|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_WRITE,NULL,SPEXPIREAT_Keyspecs,1,NULL,4),.args=SPEXPIREAT_Args},
+{MAKE_CMD("spexpiretime","Returns the expiration Unix time in milliseconds of set members.","O(N) where N is the number of specified members.","9.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SPEXPIRETIME_History,0,SPEXPIRETIME_Tips,0,spexpiretimeCommand,-5,CMD_READONLY|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_READ,NULL,SPEXPIRETIME_Keyspecs,1,NULL,2),.args=SPEXPIRETIME_Args},
 {MAKE_CMD("spop","Returns one or more random members from a set after removing them. Deletes the set if the last member was popped.","Without the count argument O(1), otherwise O(N) where N is the value of the passed count.","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SPOP_History,1,SPOP_Tips,1,spopCommand,-2,CMD_WRITE|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_WRITE,NULL,SPOP_Keyspecs,1,NULL,2),.args=SPOP_Args},
+{MAKE_CMD("spttl","Returns the remaining time to live in milliseconds of set members.","O(N) where N is the number of specified members.","9.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SPTTL_History,0,SPTTL_Tips,0,spttlCommand,-5,CMD_READONLY|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_READ,NULL,SPTTL_Keyspecs,1,NULL,2),.args=SPTTL_Args},
 {MAKE_CMD("srandmember","Gets one or multiple random members from a set.","Without the count argument O(1), otherwise O(N) where N is the absolute value of the passed count.","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SRANDMEMBER_History,1,SRANDMEMBER_Tips,1,srandmemberCommand,-2,CMD_READONLY,ACL_CATEGORY_READ|ACL_CATEGORY_SET|ACL_CATEGORY_SLOW,NULL,SRANDMEMBER_Keyspecs,1,NULL,2),.args=SRANDMEMBER_Args},
 {MAKE_CMD("srem","Removes one or more members from a set. Deletes the set if the last member was removed.","O(N) where N is the number of members to be removed.","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SREM_History,1,SREM_Tips,0,sremCommand,-3,CMD_WRITE|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_WRITE,NULL,SREM_Keyspecs,1,NULL,2),.args=SREM_Args,.member_arg_index=2},
 {MAKE_CMD("sscan","Iterates over members of a set.","O(1) for every call. O(N) for a complete iteration, including enough command calls for the cursor to return back to 0. N is the number of elements inside the collection.","2.8.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SSCAN_History,0,SSCAN_Tips,1,sscanCommand,-3,CMD_READONLY,ACL_CATEGORY_READ|ACL_CATEGORY_SET|ACL_CATEGORY_SLOW,NULL,SSCAN_Keyspecs,1,NULL,4),.args=SSCAN_Args},
+{MAKE_CMD("sttl","Returns the remaining time to live in seconds of set members.","O(N) where N is the number of specified members.","9.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,STTL_History,0,STTL_Tips,0,sttlCommand,-5,CMD_READONLY|CMD_FAST,ACL_CATEGORY_FAST|ACL_CATEGORY_SET|ACL_CATEGORY_READ,NULL,STTL_Keyspecs,1,NULL,2),.args=STTL_Args},
 {MAKE_CMD("sunion","Returns the union of multiple sets.","O(N) where N is the total number of elements in all given sets.","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SUNION_History,0,SUNION_Tips,1,sunionCommand,-2,CMD_READONLY,ACL_CATEGORY_READ|ACL_CATEGORY_SET|ACL_CATEGORY_SLOW,NULL,SUNION_Keyspecs,1,NULL,1),.args=SUNION_Args},
 {MAKE_CMD("sunioncard","Returns the number of members in the union of multiple sets.","O(N) where N is the total number of elements in all given sets.","9.2.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SUNIONCARD_History,0,SUNIONCARD_Tips,0,sunionCardCommand,-3,CMD_READONLY,ACL_CATEGORY_READ|ACL_CATEGORY_SET|ACL_CATEGORY_SLOW,NULL,SUNIONCARD_Keyspecs,1,sintercardGetKeys,4),.args=SUNIONCARD_Args},
 {MAKE_CMD("sunionstore","Stores the union of multiple sets in a key.","O(N) where N is the total number of elements in all given sets.","1.0.0",CMD_DOC_NONE,NULL,NULL,"set",COMMAND_GROUP_SET,SUNIONSTORE_History,0,SUNIONSTORE_Tips,0,sunionstoreCommand,-3,CMD_WRITE|CMD_DENYOOM,ACL_CATEGORY_SET|ACL_CATEGORY_SLOW|ACL_CATEGORY_WRITE,NULL,SUNIONSTORE_Keyspecs,2,NULL,2),.args=SUNIONSTORE_Args},

@@ -1,0 +1,47 @@
+{
+    "STATUS": {
+        "summary": "Returns the state of the current backup.",
+        "complexity": "O(1)",
+        "group": "server",
+        "since": "9.2.0",
+        "arity": 2,
+        "container": "BACKUP",
+        "function": "backupCommand",
+        "command_flags": [
+            "ADMIN",
+            "NOSCRIPT",
+            "LOADING",
+            "STALE"
+        ],
+        "acl_categories": [
+            "ADMIN",
+            "DANGEROUS",
+            "SLOW"
+        ],
+        "reply_schema": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "state": {
+                    "type": "string"
+                },
+                "error": {
+                    "oneOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ]
+                },
+                "start_time": {
+                    "type": "integer"
+                },
+                "end_time": {
+                    "type": "integer"
+                }
+            }
+        }
+    }
+}

@@ -111,6 +111,10 @@ robj *lookupKey(serverDb *db, robj *key, int flags) {
         }
     }
 
+    /* Drop expired set members first (primary only; see t_set_expire.c). */
+    if (val && db->set_member_expires && objectGetType(val) == OBJ_SET && !(flags & LOOKUP_NOEXPIRE))
+        val = setMemberExpireOnLookup(db, key, val);
+
     /* A spilled string is a locator. Promote it before the caller reads it. */
     if (val && server.cmo_hybrid_enabled) val = cmoHybridPromote(db, key, val);
 
@@ -360,6 +364,7 @@ static void dbSetValue(serverDb *db, robj *key, robj **valref, int overwrite, vo
          * overwrite as two steps of unlink+add, so we still need to call the unlink
          * callback of the module. */
         moduleNotifyKeyUnlink(key, old, db->id, DB_FLAG_KEY_OVERWRITE);
+        setMemberExpireOnKeyDeleted(db, key);
         /* We want to try to unblock any module clients or clients using a blocking XREADGROUP */
         signalDeletedKeyAsReady(db, key, old->type);
         decrRefCount(old);
@@ -510,6 +515,7 @@ int dbGenericDeleteWithDictIndex(serverDb *db, robj *key, int async, int flags, 
         bgIteration_keyDelete(db->id, (sds)objectGetVal(key));
         hotkeysRecordDelete(key, db->id, flags);
         blessOnKeyDeleted(db, key);
+        setMemberExpireOnKeyDeleted(db, key);
 
         robj *val = *ref;
         /* VM_StringDMA may call dbUnshareStringValue which may free val, so we
@@ -671,6 +677,7 @@ long long emptyDbStructure(serverDb **dbarray, int dbnum, int async, void(callba
         /* Because all keys of database are removed, reset average ttl. */
         resetDbExpiryState(dbarray[j]);
         blessEmptyDb(dbarray[j]);
+        setMemberExpireEmptyDb(dbarray[j]);
     }
 
     return removed;
@@ -768,6 +775,7 @@ void discardTempDb(serverDb **tempDb) {
             dictRelease(tempDb[i]->ready_keys);
             dictRelease(tempDb[i]->watched_keys);
             blessFreeDb(tempDb[i]);
+            setMemberExpireFreeDb(tempDb[i]);
             zfree(tempDb[i]);
             tempDb[i] = NULL;
         }
@@ -1861,6 +1869,7 @@ int dbSwapDatabases(int id1, int id2) {
     db1->expires = db2->expires;
     db1->keys_with_volatile_items = db2->keys_with_volatile_items;
     db1->blessed = db2->blessed;
+    db1->set_member_expires = db2->set_member_expires;
     copyDbExpiry(db1, db2);
 
 
@@ -1868,6 +1877,7 @@ int dbSwapDatabases(int id1, int id2) {
     db2->expires = aux.expires;
     db2->keys_with_volatile_items = aux.keys_with_volatile_items;
     db2->blessed = aux.blessed;
+    db2->set_member_expires = aux.set_member_expires;
     copyDbExpiry(db2, &aux);
 
     /* Now we need to handle clients blocked on lists: as an effect
@@ -1909,12 +1919,14 @@ void swapMainDbWithTempDb(serverDb **tempDb) {
         activedb->expires = newdb->expires;
         activedb->keys_with_volatile_items = newdb->keys_with_volatile_items;
         activedb->blessed = newdb->blessed;
+        activedb->set_member_expires = newdb->set_member_expires;
         copyDbExpiry(activedb, newdb);
 
         newdb->keys = aux.keys;
         newdb->expires = aux.expires;
         newdb->keys_with_volatile_items = aux.keys_with_volatile_items;
         newdb->blessed = aux.blessed;
+        newdb->set_member_expires = aux.set_member_expires;
         copyDbExpiry(newdb, &aux);
 
         /* Now we need to handle clients blocked on lists: as an effect

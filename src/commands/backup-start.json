@@ -1,0 +1,23 @@
+{
+    "START": {
+        "summary": "Starts a backup built from a new AOF base and the incremental files that follow it.",
+        "complexity": "O(1)",
+        "group": "server",
+        "since": "9.2.0",
+        "arity": 2,
+        "container": "BACKUP",
+        "function": "backupCommand",
+        "command_flags": [
+            "ADMIN",
+            "NOSCRIPT"
+        ],
+        "acl_categories": [
+            "ADMIN",
+            "DANGEROUS",
+            "SLOW"
+        ],
+        "reply_schema": {
+            "const": "OK"
+        }
+    }
+}

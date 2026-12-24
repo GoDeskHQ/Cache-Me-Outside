@@ -3844,7 +3844,8 @@ int rdbLoadRioWithLoadingCtx(rio *rdb, int rdbflags, rdbSaveInfo *rsi, rdbLoadin
                 if (rsi) rsi->repl_offset = strtoll(objectGetVal(auxval), NULL, 10);
             } else if (streamIdmpRdbLoadAux(rdb_loading_ctx->dbarray, auxkey, auxval)) {
                 /* Idempotent stream producer state. */
-            } else if (blessRdbLoadAux(rdb_loading_ctx->dbarray, auxkey, auxval)) {
+            } else if (blessRdbLoadAux(rdb_loading_ctx->dbarray, auxkey, auxval) ||
+                       setMemberExpireRdbLoadAux(rdb_loading_ctx->dbarray, auxkey, auxval)) {
                 /* BLESS protection, applied to the keys loaded above. */
             } else if (!strcasecmp(objectGetVal(auxkey), "lua")) {
                 /* Won't load the script back in memory anymore. */
@@ -4768,6 +4769,7 @@ int rdbWriteFooter(rio *rdb, int req) {
     if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && rdbSaveModulesAux(rdb, VALKEYMODULE_AUX_AFTER_RDB) == -1) return C_ERR;
     /* BLESS protection, after the keys so the loader can match them. */
     if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && blessRdbSave(rdb) == C_ERR) return C_ERR;
+    if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && setMemberExpireRdbSave(rdb) == C_ERR) return C_ERR;
     if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && streamIdmpRdbSave(rdb) == C_ERR) return C_ERR;
     if (rdbSaveType(rdb, RDB_OPCODE_EOF) == -1) return C_ERR;
     /* RDB checksum field. It will be zero if checksum computation is disabled, the

@@ -613,6 +613,7 @@ void saddCommand(client *c) {
         if (setTypeAdd(set, objectGetVal(c->argv[j]))) {
             added++;
             crdtObserveSetAdd(c->db, c->argv[1], objectGetVal(c->argv[j]));
+            setMemberExpireForget(c->db, c->argv[1], objectGetVal(c->argv[j]));
         }
     }
     if (added) {
@@ -633,6 +634,7 @@ void sremCommand(client *c) {
     for (j = 2; j < c->argc; j++) {
         if (setTypeRemove(set, objectGetVal(c->argv[j]))) {
             crdtObserveSetRemove(c->db, c->argv[1], objectGetVal(c->argv[j]));
+            setMemberExpireForget(c->db, c->argv[1], objectGetVal(c->argv[j]));
             deleted++;
             if (setTypeSize(set) == 0) {
                 dbDelete(c->db, c->argv[1]);
@@ -680,6 +682,8 @@ void smoveCommand(client *c) {
         return;
     }
     notifyKeyspaceEvent(NOTIFY_SET, "srem", c->argv[1], c->db->id);
+    /* The member's deadline (or none) moves with it. */
+    setMemberExpireMove(c->db, c->argv[1], c->argv[2], objectGetVal(ele));
 
     /* Remove the src set from the database when empty */
     if (setTypeSize(srcset) == 0) {

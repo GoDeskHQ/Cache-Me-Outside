@@ -1749,6 +1749,8 @@ long long serverCron(struct aeEventLoop *eventLoop, long long id, void *clientDa
 
     /* Handle background operations on databases. */
     databasesCron();
+    setMemberExpireCron();
+    backupCron();
     crdtCron();
     snapshotForklessCron();
     tierCron();
@@ -3128,6 +3130,7 @@ serverDb *createDatabase(int id) {
         clusterMarkImportingSlotsInDb(db);
     }
     db->blessed = NULL;
+    db->set_member_expires = NULL;
     db->blocking_keys = dictCreate(&keylistDictType);
     db->blocking_keys_unblock_on_nokey = dictCreate(&objectKeyPointerValueDictType);
     db->ready_keys = dictCreate(&objectKeyPointerValueDictType);
@@ -7002,7 +7005,7 @@ sds genValkeyInfoString(dict *section_dict, int all_sections, int everything) {
             FMTARGS(
                 "rdb_saves_consecutive_failures:%lld\r\n", server.stat_rdb_saves_consecutive_failures,
                 "aof_cmd_duration:%lld\r\n", server.stat_aof_cmd_duration,
-                "backup_in_progress:%d\r\n", 0));
+                "backup_in_progress:%d\r\n", backupInProgress()));
     }
 
     /* Stats */
@@ -7911,6 +7914,10 @@ int checkForSentinelMode(int argc, char **argv, char *exec_name) {
 void loadDataFromDisk(void) {
     ustime_t start = ustime();
     int loaded = 0;
+    if (server.preload_file) {
+        if (backupPreload() != C_OK) exit(1);
+        return;
+    }
     if (server.aof_state == AOF_ON) {
         int ret = loadAppendOnlyFiles(server.aof_manifest);
         if (ret == AOF_FAILED || ret == AOF_OPEN_ERR) exit(1);

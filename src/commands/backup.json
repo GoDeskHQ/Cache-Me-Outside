@@ -1,0 +1,12 @@
+{
+    "BACKUP": {
+        "summary": "A container for backup commands.",
+        "complexity": "Depends on subcommand.",
+        "group": "server",
+        "since": "9.2.0",
+        "arity": -2,
+        "acl_categories": [
+            "SLOW"
+        ]
+    }
+}

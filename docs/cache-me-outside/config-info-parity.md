@@ -30,11 +30,8 @@ when the feature lands. INFO fields for features that are not built yet report
 | `io-threads-client-types` | `all` | any of `normal`, `replica`, `primary` (`master`), `replication`, `replica-compressed`, `primary-compressed`, `replication-compressed`, `all` | Per-client-kind I/O thread routing |
 | `hash-min-template-entries`, `hash-max-template-entries` | `0` | 0 and up | Shared hash field templates |
 | `hash-rdb-load-min-template-entries`, `hash-rdb-load-max-template-entries`, `hash-rdb-load-template-disassembly-threshold` | `0` | 0 and up | Templates on RDB load |
-| `array-slice-size` | `4096` | power of two, 256-65536 | Array type |
-| `array-sparse-kmax`, `array-sparse-kmin` | `10`, `5` | 0-65536 | Array type sparse/dense switch |
-| `backup-sealed-ttl` | `0` | seconds | `BACKUP` lifecycle |
-| `backupdirname` | `backupdir` | directory name only, startup-only | `BACKUP` lifecycle |
-| `preload-file` | empty | `rdb:<path>` or `aof:<path>`, startup-only | Start-up dataset preload |
+| `array-slice-size` | `4096` | power of two, 256-65536 | Array type (the `array` module stores elements in an ordered radix tree and reports a fixed 4096 slice size; see [data-types-lifecycle.md](data-types-lifecycle.md)) |
+| `array-sparse-kmax`, `array-sparse-kmin` | `10`, `5` | 0-65536 | Array type sparse/dense switch (no dense encoding) |
 | `bitmap-default-roaring` | `no` | yes/no | Native roaring bitmap storage (bitmaps are strings today) |
 | `stream-idmp-duration` | `100` | 1-86400 seconds | Idempotent stream producers |
 | `stream-idmp-maxsize` | `100` | 1-10000 | Idempotent stream producers |
@@ -65,7 +62,7 @@ when the feature lands. INFO fields for features that are not built yet report
 | memory | `used_memory_hash_templates`, `mem_clients_normal_shared`, `mem_clients_normal_unshared` | `0`: templates are not built; replies are copied, never shared with the keyspace |
 | persistence | `rdb_saves_consecutive_failures` | Failed RDB saves since the last successful one |
 | persistence | `aof_cmd_duration` | Microseconds spent in data-changing commands while AOF is on, since the last rewrite or load (replay estimate) |
-| persistence | `backup_in_progress` | `0` until `BACKUP` lands |
+| persistence | `backup_in_progress` | `1` while a `BACKUP` is pending, snapshotting or incrementing |
 | stats | `expired_keys_active`, `expired_subkeys`, `expired_subkeys_active` | Keys expired by the active cycle; hash fields expired (same as `expired_fields`); hash fields expired by the active cycle |
 | stats | `slowlog_commands_count`, `slowlog_commands_time_ms_sum`, `slowlog_commands_time_ms_max` | Commands written to the slow log and their run time |
 | stats | `total_client_processing_events`, `eventloop_cycles_with_clients_processing` | Query buffer passes, and event loop cycles that processed one |
@@ -85,3 +82,7 @@ when the feature lands. INFO fields for features that are not built yet report
 Field and option names follow the wire-compatible names that clients and
 dashboards already query. `redis_mode` and the `master_*` fields are protocol
 identifiers, not product names.
+
+## Options wired in B5
+
+`backup-sealed-ttl` (seconds after `BACKUP SEAL` before the backup is deleted, `0` keeps it), `backupdirname` (backup directory under `dir`, startup-only) and `preload-file` (`rdb:<path>` or `aof:<manifest>`, loaded instead of the dataset at startup; failure aborts startup) are now used. See [data-types-lifecycle.md](data-types-lifecycle.md).
