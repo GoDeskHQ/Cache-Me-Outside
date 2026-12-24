@@ -1,0 +1,50 @@
+{
+    "TRIMSLOTS": {
+        "summary": "Deletes all keys in the given hash slot ranges (sent by a primary to its replicas).",
+        "complexity": "O(N) where N is the number of keys in the slots.",
+        "group": "cluster",
+        "since": "9.2.0",
+        "arity": -5,
+        "function": "trimslotsCommand",
+        "command_flags": [
+            "WRITE",
+            "ADMIN",
+            "NO_ASYNC_LOADING"
+        ],
+        "acl_categories": [
+            "ADMIN",
+            "DANGEROUS",
+            "SLOW",
+            "WRITE"
+        ],
+        "reply_schema": {
+            "const": "OK"
+        },
+        "arguments": [
+            {
+                "name": "ranges",
+                "type": "pure-token",
+                "token": "RANGES"
+            },
+            {
+                "name": "numranges",
+                "type": "integer"
+            },
+            {
+                "name": "range",
+                "type": "block",
+                "multiple": true,
+                "arguments": [
+                    {
+                        "name": "start-slot",
+                        "type": "integer"
+                    },
+                    {
+                        "name": "end-slot",
+                        "type": "integer"
+                    }
+                ]
+            }
+        ]
+    }
+}

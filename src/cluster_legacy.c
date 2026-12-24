@@ -9011,6 +9011,9 @@ int clusterCommandSpecial(client *c) {
     } else if (!strcasecmp(objectGetVal(c->argv[1]), "migrateslots") && c->argc > 3) {
         /* CLUSTER MIGRATESLOTS SLOTSRANGE <start slot> <end slot> [<start slot> <end slot> ...] NODE <node> [SLOTSRANGE ... NODE ...] */
         clusterCommandMigrateSlots(c);
+    } else if (!strcasecmp(objectGetVal(c->argv[1]), "migration") && c->argc >= 3) {
+        /* CLUSTER MIGRATION <IMPORT ... | CANCEL <ID id | ALL> | STATUS [ID id | ALL]> */
+        clusterCommandMigration(c);
     } else if (!strcasecmp(objectGetVal(c->argv[1]), "getslotmigrations") && c->argc == 2) {
         /* CLUSTER GETSLOTMIGRATIONS */
         clusterCommandGetSlotMigrations(c);

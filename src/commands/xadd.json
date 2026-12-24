@@ -14,6 +14,10 @@
             [
                 "7.0.0",
                 "Added support for the `<ms>-*` explicit ID form."
+            ],
+            [
+                "9.2.0",
+                "Added the `IDMP` and `IDMPAUTO` options."
             ]
         ],
         "command_flags": [
@@ -62,6 +66,34 @@
                 "type": "pure-token",
                 "optional": true,
                 "since": "6.2.0"
+            },
+            {
+                "name": "idmp",
+                "type": "oneof",
+                "optional": true,
+                "arguments": [
+                    {
+                        "name": "idmpauto",
+                        "type": "string",
+                        "token": "IDMPAUTO",
+                        "display": "producer-id"
+                    },
+                    {
+                        "name": "idmp-pair",
+                        "type": "block",
+                        "token": "IDMP",
+                        "arguments": [
+                            {
+                                "name": "producer-id",
+                                "type": "string"
+                            },
+                            {
+                                "name": "idempotent-id",
+                                "type": "string"
+                            }
+                        ]
+                    }
+                ]
             },
             {
                 "name": "trim",

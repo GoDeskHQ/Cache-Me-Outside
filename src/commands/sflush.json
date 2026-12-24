@@ -1,0 +1,71 @@
+{
+    "SFLUSH": {
+        "summary": "Deletes the keys of the given hash slot ranges that this shard serves.",
+        "complexity": "O(N) where N is the number of keys in the slots.",
+        "group": "server",
+        "since": "9.2.0",
+        "arity": -3,
+        "function": "sflushCommand",
+        "command_flags": [
+            "WRITE",
+            "NO_ASYNC_LOADING"
+        ],
+        "acl_categories": [
+            "KEYSPACE",
+            "WRITE",
+            "SLOW",
+            "DANGEROUS"
+        ],
+        "reply_schema": {
+            "description": "Slot ranges that were flushed.",
+            "type": "array",
+            "items": {
+                "type": "array",
+                "minItems": 2,
+                "maxItems": 2,
+                "items": [
+                    {
+                        "type": "integer"
+                    },
+                    {
+                        "type": "integer"
+                    }
+                ]
+            }
+        },
+        "arguments": [
+            {
+                "name": "range",
+                "type": "block",
+                "multiple": true,
+                "arguments": [
+                    {
+                        "name": "start-slot",
+                        "type": "integer"
+                    },
+                    {
+                        "name": "end-slot",
+                        "type": "integer"
+                    }
+                ]
+            },
+            {
+                "name": "flush-type",
+                "type": "oneof",
+                "optional": true,
+                "arguments": [
+                    {
+                        "name": "sync",
+                        "type": "pure-token",
+                        "token": "SYNC"
+                    },
+                    {
+                        "name": "async",
+                        "type": "pure-token",
+                        "token": "ASYNC"
+                    }
+                ]
+            }
+        ]
+    }
+}

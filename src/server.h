@@ -2664,6 +2664,9 @@ struct valkeyServer {
     int hotkeys_top_k;               /* Number of top keys to track (Space-Saving K); 0 disables detection. */
     int hotkeys_window_seconds;      /* Length of the QPS accounting window in seconds. */
     struct spaceSavingManager *hotkeys_manager;
+    int hotkeys_session_active;      /* HOTKEYS START session is collecting. */
+    int hotkeys_session_stopped;     /* A session was stopped: keep data, record nothing. */
+    monotime hotkeys_session_end_us; /* DURATION end of the session, 0 = until STOP. */
 };
 
 #define MAX_KEYS_BUFFER 256
@@ -3608,6 +3611,13 @@ void blessFreeDb(serverDb *db);
 int blessRdbSave(rio *rdb);
 int blessRdbLoadAux(serverDb **dbarray, robj *auxkey, robj *auxval);
 int blessRewriteAppendOnlyFile(rio *aof, serverDb *db);
+void streamIdmpRdbBegin(void);
+void streamIdmpRdbNoteKey(int dbid, robj *key, robj *val);
+int streamIdmpRdbSave(rio *rdb);
+int streamIdmpRdbLoadAux(serverDb **dbarray, robj *auxkey, robj *auxval);
+void xcfgsetCommand(client *c);
+void xidmprecordCommand(client *c);
+void xnackCommand(client *c);
 void replicationNoteLinkDown(void);
 bool replStreamHasPendingDecode(void);
 void replicaReceiveRDBFromPrimaryToDisk(connection *conn, int is_dual_channel);
@@ -4679,6 +4689,10 @@ void failoverCommand(client *c);
 void hotkeysGetCommand(client *c);
 void hotkeysResetCommand(client *c);
 void hotkeysHelpCommand(client *c);
+void hotkeysStartCommand(client *c);
+void hotkeysStopCommand(client *c);
+void trimslotsCommand(client *c);
+void sflushCommand(client *c);
 
 /* Helper functions for getting database id args from argv, argc */
 int *selectDbIdArgs(robj **argv, int argc, int *count);

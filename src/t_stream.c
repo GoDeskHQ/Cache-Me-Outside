@@ -82,6 +82,7 @@ stream *streamNew(void) {
     s->max_deleted_entry_id.ms = 0;
     s->entries_added = 0;
     s->cgroups = NULL; /* Created on demand to save memory when not used. */
+    s->idmp = NULL;
     return s;
 }
 
@@ -89,6 +90,7 @@ stream *streamNew(void) {
 void freeStream(stream *s) {
     raxFreeWithCallback(s->rax, lpFreeVoid);
     if (s->cgroups) raxFreeWithCallback(s->cgroups, streamFreeCGVoid);
+    streamIdmpFree(s);
     zfree(s);
 }
 
@@ -666,6 +668,8 @@ typedef struct {
     int id_given;    /* Was an ID different than "*" specified? for XADD only. */
     int seq_given;   /* Was an ID different than "ms-*" specified? for XADD only. */
     int no_mkstream; /* if set to 1 do not create new stream */
+    int idmp_pid_idx;  /* argv index of the IDMP / IDMPAUTO producer id, 0 if absent */
+    int idmp_iid_idx;  /* argv index of the IDMP iid, 0 for IDMPAUTO */
 
     /* XADD + XTRIM common options */
     int trim_strategy;         /* TRIM_STRATEGY_* */
@@ -977,6 +981,13 @@ static int streamParseAddOrTrimArgsOrReply(client *c, streamAddTrimArgs *args, i
             i++;
         } else if (xadd && !strcasecmp(opt, "nomkstream")) {
             args->no_mkstream = 1;
+        } else if (xadd && !strcasecmp(opt, "idmp") && moreargs >= 2 && !args->idmp_pid_idx) {
+            args->idmp_pid_idx = i + 1;
+            args->idmp_iid_idx = i + 2;
+            i += 2;
+        } else if (xadd && !strcasecmp(opt, "idmpauto") && moreargs && !args->idmp_pid_idx) {
+            args->idmp_pid_idx = i + 1;
+            i++;
         } else if (xadd) {
             /* If we are here is a syntax error or a valid ID. */
             if (streamParseStrictIDOrReply(c, c->argv[i], &args->id, 0, &args->seq_given) != C_OK) return -1;
@@ -2112,11 +2123,39 @@ void xaddCommand(client *c) {
         return;
     }
 
+    /* IDMP / IDMPAUTO need an automatic ID (replicated XADDs carry the ID). */
+    sds idmp_pid = NULL, idmp_iid = NULL;
+    if (parsed_args.idmp_pid_idx) {
+        if (parsed_args.id_given && !mustObeyClient(c)) {
+            addReplyError(c, "IDMP and IDMPAUTO can only be used with an automatic ID (*)");
+            return;
+        }
+        idmp_pid = objectGetVal(c->argv[parsed_args.idmp_pid_idx]);
+        if (sdslen(idmp_pid) == 0 ||
+            (parsed_args.idmp_iid_idx && sdslen(objectGetVal(c->argv[parsed_args.idmp_iid_idx])) == 0)) {
+            addReplyError(c, "IDMP producer id and idempotent id must not be empty");
+            return;
+        }
+    }
+
     /* Lookup the stream at key. */
     robj *o;
     stream *s;
     if ((o = streamTypeLookupWriteOrCreate(c, c->argv[1], parsed_args.no_mkstream)) == NULL) return;
     s = objectGetVal(o);
+
+    if (idmp_pid) {
+        idmp_iid = parsed_args.idmp_iid_idx ? sdsdup(objectGetVal(c->argv[parsed_args.idmp_iid_idx]))
+                                            : streamIdmpAutoIid(c->argv + field_pos, c->argc - field_pos);
+        streamID prev;
+        if (streamIdmpLookup(s, idmp_pid, idmp_iid, &prev)) {
+            /* Already added: reply with the original entry, change nothing. */
+            streamIdmpNoteDuplicate(s);
+            sdsfree(idmp_iid);
+            addReplyStreamID(c, &prev);
+            return;
+        }
+    }
 
     /* Return ASAP if the stream has reached the last possible ID */
     if (s->last_id.ms == UINT64_MAX && s->last_id.seq == UINT64_MAX) {
@@ -2131,6 +2170,7 @@ void xaddCommand(client *c) {
     if (streamAppendItem(s, c->argv + field_pos, (c->argc - field_pos) / 2, &id,
                          parsed_args.id_given ? &parsed_args.id : NULL, parsed_args.seq_given) == C_ERR) {
         serverAssert(errno != 0);
+        sdsfree(idmp_iid);
         if (errno == EDOM)
             addReplyError(c, "The ID specified in XADD is equal or smaller than "
                              "the target stream top item");
@@ -2139,6 +2179,10 @@ void xaddCommand(client *c) {
         return;
     }
     sds replyid = createStreamIDString(&id);
+    if (idmp_pid) {
+        streamIdmpRecordAdded(s, idmp_pid, idmp_iid, &id);
+        sdsfree(idmp_iid);
+    }
 
     notifyKeyspaceEvent(NOTIFY_STREAM, "xadd", c->argv[1], c->db->id);
     server.dirty++;
@@ -4076,7 +4120,7 @@ void xinfoReplyWithStreamInfo(client *c, stream *s) {
         }
     }
 
-    addReplyMapLen(c, full ? 9 : 10);
+    addReplyMapLen(c, full ? 9 : 10 + streamIdmpInfoFieldCount(s));
     addReplyBulkCString(c, "length");
     addReplyLongLong(c, s->length);
     addReplyBulkCString(c, "radix-tree-keys");
@@ -4094,6 +4138,7 @@ void xinfoReplyWithStreamInfo(client *c, stream *s) {
 
     if (!full) {
         /* XINFO STREAM <key> */
+        streamIdmpReplyInfo(c, s);
 
         addReplyBulkCString(c, "groups");
         addReplyLongLong(c, s->cgroups ? raxSize(s->cgroups) : 0);
@@ -4470,4 +4515,96 @@ int streamValidateListpackIntegrity(unsigned char *lp, size_t size, uint64_t *va
     if (live_records != (uint64_t)declared_live || deleted_records != (uint64_t)declared_deleted) return 0;
 
     return 1;
+}
+
+/* XNACK key group <SILENT | FAIL | FATAL> IDS numids id [id ...] [RETRYCOUNT count] [FORCE]
+ *
+ * Hands pending entries back to the group without acknowledging them, so any
+ * consumer can claim them at once: the last delivery time is reset, which
+ * makes the entry claimable by XCLAIM / XAUTOCLAIM whatever their min-idle-time.
+ * The delivery counter is decreased by one (SILENT), kept (FAIL) or set to
+ * the maximum (FATAL); RETRYCOUNT sets it explicitly. The entry keeps its
+ * last owner until it is claimed. IDs that are not pending are ignored.
+ * Replies with the number of entries released. */
+void xnackCommand(client *c) {
+    int mode;
+    char *m = objectGetVal(c->argv[3]);
+    if (!strcasecmp(m, "SILENT"))
+        mode = 0;
+    else if (!strcasecmp(m, "FAIL"))
+        mode = 1;
+    else if (!strcasecmp(m, "FATAL"))
+        mode = 2;
+    else {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    if (strcasecmp(objectGetVal(c->argv[4]), "IDS")) {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    long numids;
+    if (getRangeLongFromObjectOrReply(c, c->argv[5], 1, LONG_MAX, &numids, "numids should be greater than 0") != C_OK)
+        return;
+    if (numids > c->argc - 6) {
+        addReplyError(c, "Number of IDs can't be greater than number of args");
+        return;
+    }
+    long long retrycount = -1;
+    for (int j = 6 + numids; j < c->argc; j++) {
+        char *opt = objectGetVal(c->argv[j]);
+        if (!strcasecmp(opt, "RETRYCOUNT") && j + 1 < c->argc) {
+            if (getLongLongFromObjectOrReply(c, c->argv[++j], &retrycount, NULL) != C_OK) return;
+            if (retrycount < 0) {
+                addReplyError(c, "RETRYCOUNT can't be negative");
+                return;
+            }
+        } else if (!strcasecmp(opt, "FORCE")) {
+            addReplyError(c, "FORCE is not supported");
+            return;
+        } else {
+            addReplyErrorObject(c, shared.syntaxerr);
+            return;
+        }
+    }
+
+    streamID *ids = zmalloc(sizeof(streamID) * numids);
+    for (long j = 0; j < numids; j++) {
+        if (streamParseStrictIDOrReply(c, c->argv[6 + j], &ids[j], 0, NULL) != C_OK) {
+            zfree(ids);
+            return;
+        }
+    }
+
+    streamCG *group = NULL;
+    robj *o = lookupKeyWrite(c->db, c->argv[1]);
+    if (o) {
+        if (checkType(c, o, OBJ_STREAM)) {
+            zfree(ids);
+            return;
+        }
+        group = streamLookupCG(objectGetVal(o), objectGetVal(c->argv[2]));
+    }
+    long released = 0;
+    for (long j = 0; group && j < numids; j++) {
+        unsigned char buf[sizeof(streamID)];
+        streamEncodeID(buf, &ids[j]);
+        void *result;
+        if (!raxFind(group->pel, buf, sizeof(buf), &result)) continue;
+        streamNACK *nack = result;
+        if (retrycount >= 0)
+            nack->delivery_count = (uint64_t)retrycount;
+        else if (mode == 0 && nack->delivery_count > 0)
+            nack->delivery_count--;
+        else if (mode == 2)
+            nack->delivery_count = LLONG_MAX;
+        nack->delivery_time = 0;
+        released++;
+    }
+    zfree(ids);
+    if (released) {
+        signalModifiedKey(c, c->db, c->argv[1]);
+        server.dirty += released;
+    }
+    addReplyLongLong(c, released);
 }

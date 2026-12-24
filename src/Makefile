@@ -555,6 +555,7 @@ ENGINE_SERVER_OBJ = \
     cmo_digest.o \
     bless.o \
     himport.o \
+    t_stream_idmp.o \
     db.o \
     debug.o \
     defrag.o \

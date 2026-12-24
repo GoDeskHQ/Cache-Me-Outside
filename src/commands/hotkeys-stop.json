@@ -1,0 +1,23 @@
+{
+    "STOP": {
+        "summary": "Stops the hot key tracking session and keeps its data.",
+        "complexity": "O(1)",
+        "group": "server",
+        "since": "9.2.0",
+        "arity": 2,
+        "container": "HOTKEYS",
+        "function": "hotkeysStopCommand",
+        "command_flags": [
+            "ADMIN",
+            "NOSCRIPT"
+        ],
+        "acl_categories": [
+            "ADMIN",
+            "DANGEROUS",
+            "SLOW"
+        ],
+        "reply_schema": {
+            "const": "OK"
+        }
+    }
+}

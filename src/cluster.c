@@ -1853,3 +1853,116 @@ void clusterscanCommand(client *c) {
     };
     scanGenericCommandWithOptions(c, NULL, cursor, &opts, &cluster_ctx);
 }
+
+/* -----------------------------------------------------------------------------
+ * TRIMSLOTS and SFLUSH
+ * -------------------------------------------------------------------------- */
+
+/* Parse pairs of slots argv[first..first+2*n-1] into a 16384-entry map.
+ * Rejects out-of-range slots, start > end and slots given twice. */
+static int parseSlotPairsOrReply(client *c, int first, int npairs, unsigned char *map) {
+    for (int i = 0; i < npairs; i++) {
+        int start = getSlotOrReply(c, c->argv[first + 2 * i]);
+        if (start == -1) return C_ERR;
+        int end = getSlotOrReply(c, c->argv[first + 2 * i + 1]);
+        if (end == -1) return C_ERR;
+        if (start > end) {
+            addReplyErrorFormat(c, "start slot number %d is greater than end slot number %d", start, end);
+            return C_ERR;
+        }
+        for (int s = start; s <= end; s++) {
+            if (map[s]) {
+                addReplyErrorFormat(c, "Slot %d specified multiple times", s);
+                return C_ERR;
+            }
+            map[s] = 1;
+        }
+    }
+    return C_OK;
+}
+
+/* Is the slot served by this node's shard (this primary, or our primary when
+ * we are a replica applying a replicated command)? */
+static int slotServedHere(int slot) {
+    clusterNode *owner = getNodeBySlot(slot);
+    clusterNode *me = getMyClusterNode();
+    if (!owner) return 0;
+    if (owner == me) return 1;
+    return !clusterNodeIsPrimary(me) && clusterNodeGetPrimary(me) == owner;
+}
+
+/* TRIMSLOTS RANGES numranges start end [start end ...]
+ * Deletes every key in the given slots. Primaries send it to their replicas
+ * after slots have left the shard; it can also be used to clean up keys of
+ * slots this shard no longer serves. Replies OK. */
+void trimslotsCommand(client *c) {
+    if (!server.cluster_enabled) {
+        addReplyError(c, "This instance has cluster support disabled");
+        return;
+    }
+    long numranges;
+    if (strcasecmp(objectGetVal(c->argv[1]), "RANGES")) {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    if (getRangeLongFromObjectOrReply(c, c->argv[2], 1, CLUSTER_SLOTS, &numranges, "numranges should be greater than 0") !=
+        C_OK)
+        return;
+    if (c->argc != 3 + 2 * numranges) {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    unsigned char *map = zcalloc(CLUSTER_SLOTS);
+    if (parseSlotPairsOrReply(c, 3, (int)numranges, map) != C_OK) {
+        zfree(map);
+        return;
+    }
+    for (int s = 0; s < CLUSTER_SLOTS; s++)
+        if (map[s]) delKeysInSlot(s, server.lazyfree_lazy_server_del, false, true);
+    zfree(map);
+    server.dirty++;
+    addReply(c, shared.ok);
+}
+
+/* SFLUSH start end [start end ...] [SYNC | ASYNC]
+ * Deletes the keys of the given slots that this shard serves and replies with
+ * the slot ranges that were flushed (empty array when none applied). */
+void sflushCommand(client *c) {
+    if (!server.cluster_enabled) {
+        addReplyError(c, "This instance has cluster support disabled");
+        return;
+    }
+    int lazy = server.lazyfree_lazy_user_flush;
+    int args = c->argc - 1;
+    char *last = objectGetVal(c->argv[c->argc - 1]);
+    if (!strcasecmp(last, "SYNC") || !strcasecmp(last, "ASYNC")) {
+        lazy = !strcasecmp(last, "ASYNC");
+        args--;
+    }
+    if (args < 2 || args % 2) {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    unsigned char *map = zcalloc(CLUSTER_SLOTS);
+    if (parseSlotPairsOrReply(c, 1, args / 2, map) != C_OK) {
+        zfree(map);
+        return;
+    }
+    void *len = addReplyDeferredLen(c);
+    long ranges = 0;
+    for (int s = 0; s < CLUSTER_SLOTS; s++) {
+        if (!map[s] || !slotServedHere(s)) continue;
+        int e = s;
+        while (e + 1 < CLUSTER_SLOTS && map[e + 1] && slotServedHere(e + 1)) e++;
+        for (int k = s; k <= e; k++) delKeysInSlot(k, lazy, false, true);
+        addReplyArrayLen(c, 2);
+        addReplyLongLong(c, s);
+        addReplyLongLong(c, e);
+        ranges++;
+        s = e;
+    }
+    setDeferredArrayLen(c, len, ranges);
+    zfree(map);
+    /* Always propagated: replicas filter by their own shard. */
+    server.dirty++;
+}

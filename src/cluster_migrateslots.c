@@ -2767,3 +2767,99 @@ void clusterCommandSyncSlots(client *c) {
     }
     addReplyErrorObject(c, shared.syntaxerr);
 }
+
+/* CLUSTER MIGRATION <IMPORT start end ... | CANCEL <ID id | ALL> | STATUS [ID id | ALL]>
+ *
+ * Task view over the slot migration jobs. A task id is the job name. STATUS
+ * replies with one field/value map per task; CANCEL stops in-progress export
+ * jobs and replies with how many were cancelled. Migrations here are started
+ * by the source primary (CLUSTER MIGRATESLOTS), so IMPORT on the destination
+ * is refused with the command to run instead. */
+static void clusterMigrationReplyTask(client *c, slotMigrationJob *job) {
+    int finished = job->state == SLOT_MIGRATION_JOB_SUCCESS || job->state == SLOT_MIGRATION_JOB_CANCELLED ||
+                   job->state == SLOT_MIGRATION_JOB_FAILED;
+    addReplyMapLen(c, 12);
+    addReplyBulkCString(c, "id");
+    addReplyBulkCBuffer(c, job->name, CLUSTER_NAMELEN);
+    addReplyBulkCString(c, "slots");
+    addReplyBulkCString(c, job->slot_ranges_str);
+    addReplyBulkCString(c, "source");
+    addReplyBulkCBuffer(c, job->source_node_name, CLUSTER_NAMELEN);
+    addReplyBulkCString(c, "dest");
+    addReplyBulkCBuffer(c, job->target_node_name, CLUSTER_NAMELEN);
+    addReplyBulkCString(c, "operation");
+    addReplyBulkCString(c, job->type == SLOT_MIGRATION_IMPORT ? "import" : "migrate");
+    addReplyBulkCString(c, "state");
+    addReplyBulkCString(c, job->state == SLOT_MIGRATION_JOB_SUCCESS ? "completed"
+                           : finished                               ? slotMigrationJobStateToString(job->state)
+                                                                    : "in_progress");
+    addReplyBulkCString(c, "last_error");
+    addReplyBulkCString(c, job->state == SLOT_MIGRATION_JOB_FAILED && job->status_msg ? job->status_msg : "");
+    addReplyBulkCString(c, "retries");
+    addReplyLongLong(c, 0);
+    addReplyBulkCString(c, "create_time");
+    addReplyLongLong(c, (long long)job->ctime * 1000);
+    addReplyBulkCString(c, "start_time");
+    addReplyLongLong(c, (long long)job->ctime * 1000);
+    addReplyBulkCString(c, "end_time");
+    addReplyLongLong(c, finished ? (long long)job->last_update * 1000 : 0);
+    addReplyBulkCString(c, "write_pause_ms");
+    addReplyLongLong(c, 0);
+}
+
+static int clusterMigrationIdMatches(slotMigrationJob *job, robj *id) {
+    sds s = objectGetVal(id);
+    return sdslen(s) == CLUSTER_NAMELEN && !memcmp(s, job->name, CLUSTER_NAMELEN);
+}
+
+void clusterCommandMigration(client *c) {
+    char *sub = objectGetVal(c->argv[2]);
+    list *jobs = server.cluster->slot_migration_jobs;
+    listIter li;
+    listNode *ln;
+
+    if (!strcasecmp(sub, "STATUS")) {
+        robj *id = NULL;
+        if (c->argc == 5 && !strcasecmp(objectGetVal(c->argv[3]), "ID")) {
+            id = c->argv[4];
+        } else if (!(c->argc == 3 || (c->argc == 4 && !strcasecmp(objectGetVal(c->argv[3]), "ALL")))) {
+            addReplyErrorObject(c, shared.syntaxerr);
+            return;
+        }
+        void *len = addReplyDeferredLen(c);
+        long n = 0;
+        listRewind(jobs, &li);
+        while ((ln = listNext(&li)) != NULL) {
+            slotMigrationJob *job = ln->value;
+            if (job->is_tracking_only) continue;
+            if (id && !clusterMigrationIdMatches(job, id)) continue;
+            clusterMigrationReplyTask(c, job);
+            n++;
+        }
+        setDeferredArrayLen(c, len, n);
+    } else if (!strcasecmp(sub, "CANCEL")) {
+        robj *id = NULL;
+        if (c->argc == 5 && !strcasecmp(objectGetVal(c->argv[3]), "ID")) {
+            id = c->argv[4];
+        } else if (!(c->argc == 4 && !strcasecmp(objectGetVal(c->argv[3]), "ALL"))) {
+            addReplyErrorObject(c, shared.syntaxerr);
+            return;
+        }
+        long cancelled = 0;
+        listRewind(jobs, &li);
+        while ((ln = listNext(&li)) != NULL) {
+            slotMigrationJob *job = ln->value;
+            if (!isSlotMigrationJobInProgress(job) || job->type == SLOT_MIGRATION_IMPORT) continue;
+            if (id && !clusterMigrationIdMatches(job, id)) continue;
+            finishSlotMigrationJob(job, SLOT_MIGRATION_JOB_CANCELLED, NULL);
+            cancelled++;
+        }
+        addReplyLongLong(c, cancelled);
+    } else if (!strcasecmp(sub, "IMPORT")) {
+        addReplyErrorFormat(c, "IMPORT is not supported on this server. Run CLUSTER MIGRATESLOTS SLOTSRANGE "
+                               "<start> <end> NODE %.40s on the primary that owns the slots.",
+                            clusterNodeGetName(getMyClusterNode()));
+    } else {
+        addReplySubcommandSyntaxError(c);
+    }
+}

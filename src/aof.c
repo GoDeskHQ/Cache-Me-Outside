@@ -2362,7 +2362,8 @@ int rewriteStreamObject(rio *r, robj *key, robj *o) {
     }
 
     streamIteratorStop(&si);
-    return 1;
+    /* Idempotent producer state after the entries it refers to. */
+    return streamIdmpRewrite(r, key, s);
 }
 
 /* Call the module type callback in order to rewrite a data type

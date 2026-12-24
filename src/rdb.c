@@ -1321,6 +1321,7 @@ size_t rdbSavedObjectLen(robj *o, robj *key, int dbid) {
  * On error -1 is returned.
  * On success if the key was actually saved 1 is returned. */
 int rdbSaveKeyValuePair(rio *rdb, robj *key, robj *val, long long expiretime, int dbid, int rdbver) {
+    streamIdmpRdbNoteKey(dbid, key, val);
     int savelru = server.maxmemory_policy & MAXMEMORY_FLAG_LRU;
     int savelfu = server.maxmemory_policy & MAXMEMORY_FLAG_LFU;
 
@@ -3841,6 +3842,8 @@ int rdbLoadRioWithLoadingCtx(rio *rdb, int rdbflags, rdbSaveInfo *rsi, rdbLoadin
                 }
             } else if (!strcasecmp(objectGetVal(auxkey), "repl-offset")) {
                 if (rsi) rsi->repl_offset = strtoll(objectGetVal(auxval), NULL, 10);
+            } else if (streamIdmpRdbLoadAux(rdb_loading_ctx->dbarray, auxkey, auxval)) {
+                /* Idempotent stream producer state. */
             } else if (blessRdbLoadAux(rdb_loading_ctx->dbarray, auxkey, auxval)) {
                 /* BLESS protection, applied to the keys loaded above. */
             } else if (!strcasecmp(objectGetVal(auxkey), "lua")) {
@@ -4751,6 +4754,7 @@ int rdbWriteHeader(rio *rdb, int req, int rdbver, int rdbflags, rdbSaveInfo *rsi
     serverAssert(rdbver >= 0 && rdbver <= RDB_VERSION);
     snprintf(magic, sizeof(magic), "%s%03d", magic_prefix, rdbver);
     if (rdbWriteRaw(rdb, magic, 9) == -1) return C_ERR;
+    streamIdmpRdbBegin();
     if (rdbSaveInfoAuxFields(rdb, rdbflags, rsi) == -1) return C_ERR;
     if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && rdbSaveModulesAux(rdb, VALKEYMODULE_AUX_BEFORE_RDB) == -1) return C_ERR;
     /* Save functions */
@@ -4764,6 +4768,7 @@ int rdbWriteFooter(rio *rdb, int req) {
     if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && rdbSaveModulesAux(rdb, VALKEYMODULE_AUX_AFTER_RDB) == -1) return C_ERR;
     /* BLESS protection, after the keys so the loader can match them. */
     if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && blessRdbSave(rdb) == C_ERR) return C_ERR;
+    if (!(req & REPLICA_REQ_RDB_EXCLUDE_DATA) && streamIdmpRdbSave(rdb) == C_ERR) return C_ERR;
     if (rdbSaveType(rdb, RDB_OPCODE_EOF) == -1) return C_ERR;
     /* RDB checksum field. It will be zero if checksum computation is disabled, the
      * loading code skips the check in this case. */

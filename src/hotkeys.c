@@ -46,6 +46,12 @@ void hotkeysPurgeAll(void) {
  * hang). Cheap: a subtract and a compare unless a boundary was actually crossed.
  * No-op when detection is disabled. */
 void hotkeysCron(void) {
+    if (server.hotkeys_session_active && server.hotkeys_session_end_us &&
+        getMonotonicUs() >= server.hotkeys_session_end_us) {
+        /* DURATION elapsed: stop the session, keep the data. */
+        server.hotkeys_session_active = 0;
+        server.hotkeys_session_stopped = 1;
+    }
     if (server.hotkeys_manager) spaceSavingManagerRotate(server.hotkeys_manager, getMonotonicUs());
 }
 
@@ -101,6 +107,7 @@ static void hotkeysRecordSample(robj *key, int dbid) {
  * user key access and must not feed or evict the sampler). Importing traffic is
  * user-driven load and is counted. */
 static bool hotkeysShouldRecord(void) {
+    if (server.hotkeys_session_stopped) return false;
     client *c = server.current_client;
     return c != NULL && c->flag.executing_command && !mustObeyClient(c) && !server.loading &&
            !server.server_del_keys_in_slot;
@@ -239,11 +246,94 @@ void hotkeysResetCommand(client *c) {
     /* Nothing to clear when detection is off; still report success, so callers
      * need not special-case the disabled state. */
     if (hotkeysEnabled()) hotkeysPurgeAll();
+    /* A stopped session's data is gone, so recording follows the config again. */
+    if (!server.hotkeys_session_active) server.hotkeys_session_stopped = 0;
+    addReply(c, shared.ok);
+}
+
+static void hotkeysManagerSetEnabled(int enabled);
+static void hotkeysManagerReconfigure(void);
+
+/* HOTKEYS START METRICS count [CPU] [NET] [COUNT k] [DURATION seconds] [SAMPLE ratio] [SLOTS count slot ...]
+ *
+ * Starts a tracking session: clears collected data, sizes the top-K to COUNT,
+ * samples 1 in SAMPLE accesses and stops by itself after DURATION seconds (or
+ * at HOTKEYS STOP). Keys are ranked by sampled accesses; CPU and NET select
+ * the metrics to report and are both measured as accesses here. */
+void hotkeysStartCommand(client *c) {
+    if (server.hotkeys_session_active) {
+        addReplyError(c, "hotkeys tracking is already active, use HOTKEYS STOP first");
+        return;
+    }
+    long nmetrics = 0, count = server.hotkeys_top_k ? server.hotkeys_top_k : 10, duration = 0, ratio = 1;
+    int j = 2;
+    if (c->argc < 5 || strcasecmp(objectGetVal(c->argv[j]), "METRICS")) {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    if (getRangeLongFromObjectOrReply(c, c->argv[j + 1], 1, 2, &nmetrics, "METRICS count must be 1 or 2") != C_OK) return;
+    j += 2;
+    if (j + nmetrics > c->argc) {
+        addReplyErrorObject(c, shared.syntaxerr);
+        return;
+    }
+    for (long i = 0; i < nmetrics; i++, j++) {
+        char *m = objectGetVal(c->argv[j]);
+        if (strcasecmp(m, "CPU") && strcasecmp(m, "NET")) {
+            addReplyError(c, "METRICS accepts CPU and NET");
+            return;
+        }
+    }
+    for (; j < c->argc; j++) {
+        char *opt = objectGetVal(c->argv[j]);
+        int more = j + 1 < c->argc;
+        if (!strcasecmp(opt, "COUNT") && more) {
+            if (getRangeLongFromObjectOrReply(c, c->argv[++j], 1, 1000, &count, "COUNT must be between 1 and 1000") != C_OK) return;
+        } else if (!strcasecmp(opt, "DURATION") && more) {
+            if (getRangeLongFromObjectOrReply(c, c->argv[++j], 1, LONG_MAX / 1000000, &duration, "DURATION must be positive") != C_OK) return;
+        } else if (!strcasecmp(opt, "SAMPLE") && more) {
+            if (getRangeLongFromObjectOrReply(c, c->argv[++j], 1, 100, &ratio, "SAMPLE must be between 1 and 100") != C_OK) return;
+        } else if (!strcasecmp(opt, "SLOTS")) {
+            if (!server.cluster_enabled)
+                addReplyError(c, "SLOTS can only be used in cluster mode");
+            else
+                addReplyError(c, "SLOTS filtering is not supported");
+            return;
+        } else {
+            addReplyErrorObject(c, shared.syntaxerr);
+            return;
+        }
+    }
+
+    server.hotkeys_top_k = (int)count;
+    server.hotkeys_sampling_percentage = (int)(100 / ratio) ? (int)(100 / ratio) : 1;
+    hotkeysManagerSetEnabled(1);
+    hotkeysManagerReconfigure();
+    hotkeysPurgeAll();
+    server.hotkeys_session_active = 1;
+    server.hotkeys_session_stopped = 0;
+    server.hotkeys_session_end_us = duration ? getMonotonicUs() + (monotime)duration * 1000000 : 0;
+    addReply(c, shared.ok);
+}
+
+/* HOTKEYS STOP: stop recording and keep the collected data for HOTKEYS GET. */
+void hotkeysStopCommand(client *c) {
+    if (!server.hotkeys_session_active) {
+        addReplyError(c, "hotkeys tracking is not active");
+        return;
+    }
+    server.hotkeys_session_active = 0;
+    server.hotkeys_session_stopped = 1;
     addReply(c, shared.ok);
 }
 
 void hotkeysHelpCommand(client *c) {
     const char *help[] = {
+        "START METRICS <count> [CPU] [NET] [COUNT <k>] [DURATION <seconds>] [SAMPLE <ratio>]",
+        "    Start a tracking session: clear collected data and track the top <k>",
+        "    keys, sampling 1 in <ratio> accesses, until STOP or DURATION elapses.",
+        "STOP",
+        "    Stop the tracking session and keep its data for GET.",
         "GET",
         "    Return the hottest keys of the last completed window, ordered by",
         "    estimated accesses per second (descending). Each entry reports the",
