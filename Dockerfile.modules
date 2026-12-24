@@ -15,18 +15,28 @@ ARG BASE=cache-me-outside:local
 ARG JSON_TAG=1.0.3
 ARG BLOOM_TAG=1.0.1
 ARG SEARCH_TAG=1.3.0
+# Exact commits the tags above pointed to when pinned (verified with the
+# upstream refs API). Each clone fails if the checked-out commit differs, so a
+# moved tag cannot change what gets built.
+ARG JSON_COMMIT=c839dcccc3570d24f2764c7025ca4cb8698e4ab6
+ARG BLOOM_COMMIT=43b4e704bc8d6bd5f65529c8bd7e8488f2d54080
+ARG SEARCH_COMMIT=e2f980371afd0b3cb68aab5beefcf714f8c744f4
 ARG SEARCH_FROM=search
 
 FROM debian:bookworm-slim AS json
 ARG JSON_TAG
 RUN apt-get update && apt-get install -y --no-install-recommends build-essential cmake git ca-certificates && rm -rf /var/lib/apt/lists/*
+ARG JSON_COMMIT
 RUN git clone --depth 1 -b "${JSON_TAG}" https://github.com/valkey-io/valkey-json /m \
+    && test "$(git -C /m rev-parse HEAD)" = "${JSON_COMMIT}" \
     && cd /m && ./build.sh && find /m -name 'libjson.so' -exec cp {} /libjson.so \;
 
 FROM rust:1-bookworm AS bloom
 ARG BLOOM_TAG
 RUN apt-get update && apt-get install -y --no-install-recommends clang && rm -rf /var/lib/apt/lists/*
+ARG BLOOM_COMMIT
 RUN git clone --depth 1 -b "${BLOOM_TAG}" https://github.com/valkey-io/valkey-bloom /m \
+    && test "$(git -C /m rev-parse HEAD)" = "${BLOOM_COMMIT}" \
     && cd /m && cargo build --release && cp target/release/libvalkey_bloom.so /libbloom.so
 
 FROM debian:bookworm-slim AS search
@@ -35,7 +45,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends build-essential
 # valkey-search builds gRPC, Protobuf and Abseil from source, and its build.sh
 # always configures with -DBUILD_UNIT_TESTS=ON. The unit tests are not needed to
 # produce libsearch.so and cost CI time, so turn them off.
+ARG SEARCH_COMMIT
 RUN git clone --depth 1 -b "${SEARCH_TAG}" https://github.com/valkey-io/valkey-search /m \
+    && test "$(git -C /m rev-parse HEAD)" = "${SEARCH_COMMIT}" \
     && cd /m \
     && sed -i 's/-DBUILD_UNIT_TESTS=ON/-DBUILD_UNIT_TESTS=OFF/g' build.sh \
     && ! grep -q -- '-DBUILD_UNIT_TESTS=ON' build.sh \

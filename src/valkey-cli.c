@@ -68,6 +68,7 @@
 #include "ae.h"
 #include "connection.h"
 #include "cli_common.h"
+#include "version.h" /* CMO_LOG_TITLE */
 #include "util.h"
 #include "mt19937-64.h"
 #include "cli_commands.h"
@@ -1663,7 +1664,7 @@ static int cliConnect(int flags) {
 
         if (context->err) {
             if (!(flags & CC_QUIET)) {
-                fprintf(stderr, "Could not connect to Valkey at ");
+                fprintf(stderr, "Could not connect to " CMO_LOG_TITLE " at ");
                 if (config.ct != VALKEY_CONN_UNIX || (config.cluster_mode && config.cluster_reissue_command)) {
                     fprintf(stderr, "%s:%d: %s\n", config.conn_info.hostip, config.conn_info.hostport, context->errstr);
                 } else {
@@ -4059,7 +4060,7 @@ static int clusterManagerNodeConnect(clusterManagerNode *node) {
         }
     }
     if (node->context->err) {
-        fprintf(stderr, "Could not connect to Valkey at ");
+        fprintf(stderr, "Could not connect to " CMO_LOG_TITLE " at ");
         fprintf(stderr, "%s:%d: %s\n", node->ip, node->port, node->context->errstr);
         valkeyFree(node->context);
         node->context = NULL;
@@ -8186,7 +8187,7 @@ static int clusterManagerCommandImport(int argc, char **argv) {
     valkeyContext *src_ctx = valkeyConnectWrapper(config.ct, src_ip, src_port, config.connect_timeout, 0, config.mptcp);
     if (src_ctx->err) {
         success = 0;
-        fprintf(stderr, "Could not connect to Valkey at %s:%d: %s.\n", src_ip, src_port, src_ctx->errstr);
+        fprintf(stderr, "Could not connect to " CMO_LOG_TITLE " at %s:%d: %s.\n", src_ip, src_port, src_ctx->errstr);
         goto cleanup;
     }
     // Auth for the source node.

@@ -7989,7 +7989,7 @@ void loadDataFromDisk(void) {
 
 void serverOutOfMemoryHandler(size_t allocation_size) {
     serverLog(LL_WARNING, "Out Of Memory allocating %zu bytes!", allocation_size);
-    serverPanic("Valkey aborting for OUT OF MEMORY. Allocating %zu bytes!", allocation_size);
+    serverPanic(CMO_LOG_TITLE " aborting for OUT OF MEMORY. Allocating %zu bytes!", allocation_size);
 }
 
 /* Callback for sdstemplate on proc-title-template. See valkey.conf for
@@ -8367,7 +8367,7 @@ __attribute__((weak)) int main(int argc, char **argv) {
                       "Failed to test the kernel for a bug that could lead to data corruption during background save. "
                       "Your system could be affected, please report this error.");
         if (!checkIgnoreWarning("ARM64-COW-BUG")) {
-            serverLog(LL_WARNING, "Valkey will now exit to prevent data corruption. "
+            serverLog(LL_WARNING, CMO_LOG_TITLE " will now exit to prevent data corruption. "
                                   "Note that it is possible to suppress this warning by setting the following config: "
                                   "ignore-warnings ARM64-COW-BUG");
             exit(1);
