@@ -5,6 +5,7 @@ Needs `aof-timestamp-enabled yes` (deploy/valkey.conf should set it) so the
 server writes `#TS:<unix seconds>` annotations between commands.
 
   python3 pitr.py <appendonlydir> <out-dir> <unix-ts | ISO-8601>
+  python3 pitr.py check <dir>      # verify a (restored) AOF directory; exit 1 on problems
 
 Never modifies the source. Copies the base file and incr files in manifest order
 into <out-dir>, cutting the stream at the first annotation later than the target,
@@ -102,7 +103,41 @@ def restore(src, out, target):
     return kept
 
 
+def check(d):
+    """Problems with an AOF directory (empty list when it looks loadable)."""
+    problems = []
+    try:
+        mf = [n for n in os.listdir(d) if n.endswith(".manifest")]
+    except OSError as e:
+        return ["cannot read %s: %s" % (d, e)]
+    if len(mf) != 1:
+        return ["expected one .manifest in %s, found %d" % (d, len(mf))]
+    entries = read_manifest(os.path.join(d, mf[0]))
+    if not [e for e in entries if e.get("type") in ("b", "i")]:
+        problems.append("manifest lists no base or incr files")
+    for e in entries:
+        if "file" not in e or "seq" not in e or "type" not in e:
+            problems.append("bad manifest line: %r" % e)
+            continue
+        p = os.path.join(d, e["file"])
+        if not os.path.isfile(p):
+            problems.append("missing %s" % e["file"])
+        elif e["type"] == "i":
+            with open(p, "rb") as f:
+                try:
+                    cut(f.read(), 1 << 62)
+                except ValueError as err:
+                    problems.append("%s: %s" % (e["file"], err))
+    return problems
+
+
 def main(argv):
+    if len(argv) == 3 and argv[1] == "check":
+        problems = check(argv[2])
+        for p in problems:
+            print(p)
+        print("ok" if not problems else "%d problem(s)" % len(problems))
+        return 1 if problems else 0
     if len(argv) != 4:
         print(__doc__)
         return 2

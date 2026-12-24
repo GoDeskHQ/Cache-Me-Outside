@@ -1,0 +1,20 @@
+# Memcached text-protocol bridge to a Cache Me Outside node.
+# Install: copy to /etc/systemd/system/, put settings in /etc/cmo/memcached.env, then
+#   systemctl enable --now cmo-memcached
+[Unit]
+Description=Cache Me Outside memcached bridge
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+EnvironmentFile=-/etc/cmo/memcached.env
+ExecStart=/usr/bin/python3 /opt/cmo/tools/memcached/mc_bridge.py
+Restart=on-failure
+User=cmo
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

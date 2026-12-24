@@ -2,14 +2,79 @@
   "currency": "USD",
   "default_mode": "flat",
   "plans": {
-    "free": {"price_month": "PLACEHOLDER"},
-    "s-1": {"price_month": "PLACEHOLDER", "gb_hour": "PLACEHOLDER"},
-    "s-2": {"price_month": "PLACEHOLDER", "gb_hour": "PLACEHOLDER"},
-    "m-4": {"price_month": "PLACEHOLDER", "gb_hour": "PLACEHOLDER"},
-    "m-8": {"price_month": "PLACEHOLDER", "gb_hour": "PLACEHOLDER"},
-    "l-16": {"price_month": "PLACEHOLDER", "gb_hour": "PLACEHOLDER"},
-    "l-32": {"price_month": "PLACEHOLDER", "gb_hour": "PLACEHOLDER"}
+    "free": {
+      "price_month": "PLACEHOLDER"
+    },
+    "s-1": {
+      "price_month": "PLACEHOLDER",
+      "gb_hour": "PLACEHOLDER"
+    },
+    "s-2": {
+      "price_month": "PLACEHOLDER",
+      "gb_hour": "PLACEHOLDER"
+    },
+    "m-4": {
+      "price_month": "PLACEHOLDER",
+      "gb_hour": "PLACEHOLDER"
+    },
+    "m-8": {
+      "price_month": "PLACEHOLDER",
+      "gb_hour": "PLACEHOLDER"
+    },
+    "l-16": {
+      "price_month": "PLACEHOLDER",
+      "gb_hour": "PLACEHOLDER"
+    },
+    "l-32": {
+      "price_month": "PLACEHOLDER",
+      "gb_hour": "PLACEHOLDER"
+    }
   },
   "gb_hour": "PLACEHOLDER",
-  "note": "Flat price per plan is the default. gb_hour is optional and used only when mode is gb_hour. Every rate is PLACEHOLDER until set. Nothing bills from a placeholder."
+  "note": "Flat price per plan is the default. gb_hour is optional and used only when mode is gb_hour. Add-ons are priced separately. Every rate is PLACEHOLDER until set. Nothing bills from a placeholder.",
+  "addons": {
+    "ssd_tier": {
+      "gb_month": "PLACEHOLDER",
+      "note": "Flash capacity used by cmo-hybrid (strings and cold collections)."
+    },
+    "backup_storage": {
+      "gb_month": "PLACEHOLDER",
+      "note": "Sealed BACKUP directories and exported snapshots kept by the platform."
+    },
+    "pitr": {
+      "price_month": "PLACEHOLDER",
+      "note": "Point-in-time restore window (AOF timestamps retained)."
+    },
+    "modules": {
+      "json": {
+        "price_month": "PLACEHOLDER"
+      },
+      "bloom": {
+        "price_month": "PLACEHOLDER"
+      },
+      "search": {
+        "price_month": "PLACEHOLDER"
+      },
+      "timeseries": {
+        "price_month": "PLACEHOLDER"
+      },
+      "array": {
+        "price_month": "PLACEHOLDER"
+      },
+      "probabilistic": {
+        "price_month": "PLACEHOLDER"
+      },
+      "vectorset": {
+        "price_month": "PLACEHOLDER"
+      }
+    },
+    "services": {
+      "rest": {
+        "price_month": "PLACEHOLDER"
+      },
+      "memcached": {
+        "price_month": "PLACEHOLDER"
+      }
+    }
+  }
 }

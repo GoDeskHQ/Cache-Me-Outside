@@ -7,7 +7,8 @@ no third-party code. Standard library only.
   POST /            body: ["SET","k","v"]               -> {"result": "OK"}
   POST /pipeline    body: [["INCR","n"],["GET","n"]]     -> [{"result":1},{"result":"1"}]
   GET  /GET/k       path segments are the command        -> {"result": "v"}
-  GET  /health                                           -> {"ok": true}
+  GET  /health                                           -> {"ok": true}   (process is up)
+  GET  /ready                                            -> {"ok": true}   (upstream answers; 503 if not)
 
 Auth: "Authorization: Bearer <api key>". The key is the ACL password of a
 per-key Valkey user (item 63 keys), so ACL rules still decide what's allowed.
@@ -18,6 +19,10 @@ Blocked over HTTP (need a long-lived connection): SUBSCRIBE family, MONITOR,
 BLPOP/BRPOP/BLMOVE/BZPOP*/XREAD BLOCK, and connection-state commands.
 
   CMO_UPSTREAM=127.0.0.1:6379 CMO_REST_LISTEN=127.0.0.1:8079 python3 cmo_rest.py
+  python3 cmo_rest.py --check     # exit 0 when the upstream answers, 1 otherwise
+
+Settings come from the environment, or from a JSON file named by
+CMO_REST_CONFIG with the same names as keys ({"CMO_UPSTREAM": "..."}).
 Put TLS in front (a reverse proxy); this listens on plain HTTP for the local hop.
 """
 import base64
@@ -140,6 +145,18 @@ def run(upstream, creds, commands, timeout=5.0):
         return [r.read() for _ in commands]
 
 
+def upstream_ready(upstream, timeout=2.0):
+    """True when the upstream answers PING (NOAUTH also proves it is up)."""
+    host, port = upstream.rsplit(":", 1)
+    try:
+        with socket.create_connection((host, int(port)), timeout=timeout) as s:
+            s.sendall(encode(["PING"]))
+            Reader(s).read()
+            return True
+    except (OSError, ConnectionError, ValueError):
+        return False
+
+
 class Handler(BaseHTTPRequestHandler):
     upstream = "127.0.0.1:6379"
     allow_default = False
@@ -179,6 +196,9 @@ class Handler(BaseHTTPRequestHandler):
         path = urllib.parse.urlsplit(self.path).path
         if path == "/health":
             return self.send(200, {"ok": True})
+        if path == "/ready":
+            ok = upstream_ready(self.upstream)
+            return self.send(200 if ok else 503, {"ok": ok, "upstream": self.upstream})
         parts = [urllib.parse.unquote(p) for p in path.strip("/").split("/") if p]
         if not parts:
             return self.send(404, {"error": "Put the command in the path, e.g. /GET/key."})
@@ -202,10 +222,25 @@ class Handler(BaseHTTPRequestHandler):
         return self.send(404, {"error": "Not found."})
 
 
-def main():
-    Handler.upstream = os.environ.get("CMO_UPSTREAM", "127.0.0.1:6379")
-    Handler.allow_default = os.environ.get("CMO_REST_ALLOW_DEFAULT") == "1"
-    host, port = os.environ.get("CMO_REST_LISTEN", "127.0.0.1:8079").rsplit(":", 1)
+def settings(env=None):
+    """Environment, overlaid on the optional CMO_REST_CONFIG JSON file."""
+    env = dict(os.environ if env is None else env)
+    path = env.get("CMO_REST_CONFIG")
+    if path:
+        with open(path) as f:
+            for k, v in json.load(f).items():
+                env.setdefault(k, str(v))
+    return env
+
+
+def main(argv=None):
+    argv = sys.argv[1:] if argv is None else argv
+    env = settings()
+    Handler.upstream = env.get("CMO_UPSTREAM", "127.0.0.1:6379")
+    Handler.allow_default = env.get("CMO_REST_ALLOW_DEFAULT") == "1"
+    if argv[:1] == ["--check"]:
+        return 0 if upstream_ready(Handler.upstream) else 1
+    host, port = env.get("CMO_REST_LISTEN", "127.0.0.1:8079").rsplit(":", 1)
     ThreadingHTTPServer((host, int(port)), Handler).serve_forever()
 
 
