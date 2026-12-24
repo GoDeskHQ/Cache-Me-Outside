@@ -28,7 +28,8 @@ jobs:
   verify:
     name: Verification gate
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Includes the engine Tcl suites and gtest, as CI does.
+    timeout-minutes: 90
     steps:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
@@ -74,8 +75,38 @@ jobs:
           "${{ runner.temp }}/reuse/bin/pip" install --quiet reuse
           "${{ runner.temp }}/reuse/bin/reuse" lint
 
+      - name: Python test dependencies (tools/requirements-test.txt)
+        run: |
+          python3 -m venv "${{ runner.temp }}/pydeps"
+          "${{ runner.temp }}/pydeps/bin/pip" install --quiet -r tools/requirements-test.txt
+          echo "${{ runner.temp }}/pydeps/bin" >> "$GITHUB_PATH"
+
       - name: Python helper tests
         run: deploy/ci/run-python-tests.sh
+
+      - name: More guards (Go copy lists, mirror cut-over, CMO test list)
+        run: |
+          python3 deploy/ci/check-go-copy-lists.py
+          python3 deploy/ci/check-mirror-cutover.py
+          python3 deploy/ci/check-cmo-test-list.py
+
+      - name: Server build with -Werror
+        run: docker build -f deploy/ci/Dockerfile.server --target build -t cmo-rel-build .
+
+      - name: Terraform provider and Go SDK tests
+        run: docker build -f deploy/ci/Dockerfile.server --target provider -t cmo-rel-provider .
+
+      - name: Tcl subset
+        run: docker build -f deploy/ci/Dockerfile.server --target tcl -t cmo-rel-tcl .
+
+      - name: CMO engine and module Tcl suites
+        run: docker build -f deploy/ci/Dockerfile.server --target tcl-cmo -t cmo-rel-tcl-cmo .
+
+      - name: Engine unit tests (gtest)
+        run: docker build -f deploy/ci/Dockerfile.server --target unit -t cmo-rel-unit .
+
+      - name: Image build and hardened smoke
+        run: deploy/ci/image-smoke.sh
 
       - name: Go vet and race tests (cmod, cmo, cmo-agent)
         run: docker build -f deploy/ci/Dockerfile.server --target cmod -t cmo-rel-go .

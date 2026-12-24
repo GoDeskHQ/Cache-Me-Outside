@@ -4,6 +4,9 @@
  * similar. */
 #define SERVER_NAME "valkey"
 #define SERVER_TITLE "Valkey"
+/* Product name for operator-facing server log lines only. Client-visible
+ * replies keep SERVER_TITLE so clients and scripts that match them still work. */
+#define CMO_LOG_TITLE "Cache Me Outside"
 #define VALKEY_VERSION "255.255.255"
 #define VALKEY_VERSION_NUM 0x00ffffff
 /* The release stage is used in order to provide release status information.

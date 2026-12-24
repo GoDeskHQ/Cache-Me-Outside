@@ -49,7 +49,7 @@ Version: ${deb_version}
 Section: database
 Priority: optional
 Architecture: ${arch}
-Maintainer: GoDesk Cache-Me-Outside <cache-me-outside@users.noreply.github.com>
+Maintainer: GoDesk Cache-Me-Outside <security@godesk.io>
 Depends: adduser
 Description: Cache-Me-Outside cache server
  Cache Me Outside server engine from GoDesk, packaged for Debian and Ubuntu
