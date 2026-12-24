@@ -2419,6 +2419,15 @@ int rewriteObjectRio(rio *aof, robj *o, int db_num) {
 
     expiretime = objectGetExpire(o);
 
+    if (server.cmo_hybrid_enabled && cmoHybridIsSpilledObject(o)) {
+        robj *real = cmoHybridMaterializeObject(o);
+        if (!real) return C_ERR;
+        real = objectSetKeyAndExpire(real, keystr, expiretime);
+        int ret = rewriteObjectRio(aof, real, db_num);
+        decrRefCount(real);
+        return ret;
+    }
+
     /* Save the key and associated value */
     if (objectGetType(o) == OBJ_STRING) {
         /* Emit a SET command */

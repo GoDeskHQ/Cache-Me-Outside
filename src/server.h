@@ -2121,6 +2121,8 @@ struct valkeyServer {
     int cmo_hybrid_enabled;       /* Spill large string values into a flash log. */
     char *cmo_hybrid_file;        /* Flash log path. Required when hybrid is on. */
     size_t cmo_hybrid_min_value;  /* Minimum string size, in bytes, that can spill. */
+    long long cmo_hybrid_cold_seconds; /* Idle seconds before a collection may spill (0 = strings only). */
+    int cmo_hybrid_compact_ratio;      /* Dead-byte percent that triggers cron log compaction (0 = off). */
     size_t cmo_hybrid_max_bytes;  /* Cap on the flash log. Further values stay in DRAM. */
     int cmo_ttl_segments;         /* Group key expiry into time buckets. */
     long long cmo_ttl_segment_ms; /* Bucket width. Expiry is rounded up to this. */
@@ -4025,6 +4027,8 @@ void phprefixesCommand(client *c);
 void phdelprefixCommand(client *c);
 void phscanCommand(client *c);
 void phcardCommand(client *c);
+void phpathcountCommand(client *c);
+void phpathdelCommand(client *c);
 
 /* Pub / Sub */
 int pubsubUnsubscribeAllChannels(client *c, int notify);
@@ -4197,6 +4201,10 @@ void cmoHybridForgetDb(int dbnum);
 void cmoHybridDrainPending(void);
 robj *cmoHybridPromote(serverDb *db, robj *key, robj *val);
 int cmoHybridIsSpilled(const robj *obj);
+int cmoHybridIsSpilledObject(const robj *obj);
+int cmoHybridSpilledType(const robj *obj);
+robj *cmoHybridMaterializeObject(const robj *obj);
+void cmoHybridCron(void);
 sds cmoHybridMaterialize(const robj *obj);
 sds cmoHybridCatInfo(sds info);
 void cmoTtlSegOnExpire(serverDb *db, robj *key, long long when_ms);

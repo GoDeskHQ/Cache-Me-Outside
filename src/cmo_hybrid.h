@@ -35,5 +35,7 @@ uint64_t cmoHybridStoreLiveBytes(const cmoHybridStore *st);
 uint64_t cmoHybridStoreFileBytes(const cmoHybridStore *st);
 size_t cmoHybridStoreLiveKeys(const cmoHybridStore *st);
 uint64_t cmoHybridStoreCompactions(const cmoHybridStore *st);
+/* Compact when dead bytes reach `ratio` percent of the file. 1 if it ran. */
+int cmoHybridStoreCompactIfNeeded(cmoHybridStore *st, int ratio);
 
 #endif

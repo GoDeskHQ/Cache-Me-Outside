@@ -111,12 +111,12 @@ robj *lookupKey(serverDb *db, robj *key, int flags) {
         }
     }
 
-    /* Drop expired set members first (primary only; see t_set_expire.c). */
+    /* A spilled value is a locator. Promote it before the caller reads it. */
+    if (val && server.cmo_hybrid_enabled) val = cmoHybridPromote(db, key, val);
+
+    /* Drop expired set members (primary only; see t_set_expire.c). */
     if (val && db->set_member_expires && objectGetType(val) == OBJ_SET && !(flags & LOOKUP_NOEXPIRE))
         val = setMemberExpireOnLookup(db, key, val);
-
-    /* A spilled string is a locator. Promote it before the caller reads it. */
-    if (val && server.cmo_hybrid_enabled) val = cmoHybridPromote(db, key, val);
 
     if (val) {
         /* Update the access time for the ageing algorithm.
@@ -1060,6 +1060,10 @@ typedef struct {
 
 /* Helper function to compare key type in scan commands */
 int objectTypeCompare(robj *o, long long target) {
+    if (server.cmo_hybrid_enabled && o->type == OBJ_STRING) {
+        int spilled = cmoHybridSpilledType(o);
+        if (spilled >= 0) return spilled == target;
+    }
     if (o->type != OBJ_MODULE) {
         if (o->type != target)
             return 0;

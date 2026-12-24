@@ -1368,6 +1368,7 @@ long long clientsTimeProc(struct aeEventLoop *eventLoop, long long id, void *cli
  * rehashing. */
 void databasesCron(void) {
     if (server.cmo_hybrid_enabled) cmoHybridDrainPending();
+    if (server.cmo_hybrid_enabled) cmoHybridCron();
     if (server.cmo_ttl_segments) cmoTtlSegCron();
     /* Expire keys by random sampling. Not required for replicas
      * as primary will synthesize DELs for us. */

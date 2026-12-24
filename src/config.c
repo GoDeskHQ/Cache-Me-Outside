@@ -186,8 +186,12 @@ configEnum rdb_compression_enum[] = {{"no", RDB_COMPRESSION_NO},
                                      {"zstd", RDB_COMPRESSION_ZSTD},
                                      {NULL, 0}};
 
+/* "require-fork" / "prefer-forkless" are the value names used with the
+ * upstream config name forkless-policy; both spellings are accepted. */
 configEnum bgsave_method_enum[] = {{"fork", RDB_BGSAVE_TYPE_FORK},
                                    {"forkless", RDB_BGSAVE_TYPE_FORKLESS},
+                                   {"require-fork", RDB_BGSAVE_TYPE_FORK},
+                                   {"prefer-forkless", RDB_BGSAVE_TYPE_FORKLESS},
                                    {NULL, 0}};
 
 configEnum cmo_disk_guard_action_enum[] = {{
@@ -3523,7 +3527,7 @@ standardConfig static_configs[] = {
     createBoolConfig("rdb-del-sync-files", NULL, MODIFIABLE_CONFIG, server.rdb_del_sync_files, 0, NULL, NULL),
     createBoolConfig("activerehashing", NULL, MODIFIABLE_CONFIG, server.activerehashing, 1, NULL, NULL),
     createBoolConfig("stop-writes-on-bgsave-error", NULL, MODIFIABLE_CONFIG, server.stop_writes_on_bgsave_err, 1, NULL, NULL),
-    createEnumConfig("bgsave-default-method", NULL, MODIFIABLE_CONFIG, bgsave_method_enum, server.bgsave_default_method, RDB_BGSAVE_TYPE_FORK, isValidBgsaveDefaultMethod, NULL),
+    createEnumConfig("bgsave-default-method", "forkless-policy", MODIFIABLE_CONFIG, bgsave_method_enum, server.bgsave_default_method, RDB_BGSAVE_TYPE_FORK, isValidBgsaveDefaultMethod, NULL),
     createEnumConfig("snapshot-mode", NULL, MODIFIABLE_CONFIG, snapshot_mode_enum, server.snapshot_mode, SNAPSHOT_MODE_FORK, NULL, NULL),
     createIntConfig("snapshot-forkless-slice-keys", NULL, MODIFIABLE_CONFIG, 1, 1000000, server.snapshot_forkless_slice_keys, 64, INTEGER_CONFIG, NULL, NULL),
     createBoolConfig("set-proc-title", NULL, IMMUTABLE_CONFIG, server.set_proc_title, 1, NULL, NULL), /* Should setproctitle be used? */
@@ -3812,6 +3816,8 @@ standardConfig static_configs[] = {
     createBoolConfig("cmo-hybrid-enabled", NULL, IMMUTABLE_CONFIG, server.cmo_hybrid_enabled, 0, NULL, NULL),
     createStringConfig("cmo-hybrid-file", NULL, IMMUTABLE_CONFIG, EMPTY_STRING_IS_NULL, server.cmo_hybrid_file, NULL, NULL, NULL),
     createSizeTConfig("cmo-hybrid-min-value", NULL, IMMUTABLE_CONFIG, 64, LLONG_MAX, server.cmo_hybrid_min_value, 4096, MEMORY_CONFIG, NULL, NULL),
+    createLongLongConfig("cmo-hybrid-cold-seconds", NULL, MODIFIABLE_CONFIG, 0, LLONG_MAX, server.cmo_hybrid_cold_seconds, 0, INTEGER_CONFIG, NULL, NULL),
+    createIntConfig("cmo-hybrid-compact-ratio", NULL, MODIFIABLE_CONFIG, 0, 100, server.cmo_hybrid_compact_ratio, 50, INTEGER_CONFIG, NULL, NULL),
     createSizeTConfig("cmo-hybrid-max-bytes", NULL, IMMUTABLE_CONFIG, 4096, LLONG_MAX, server.cmo_hybrid_max_bytes, (size_t)1024 * 1024 * 1024, MEMORY_CONFIG, NULL, NULL),
 
     /* TTL segments. Off by default so expiry sampling is unchanged. */

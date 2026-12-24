@@ -1349,6 +1349,14 @@ int rdbSaveKeyValuePair(rio *rdb, robj *key, robj *val, long long expiretime, in
         if (rdbWriteRaw(rdb, &freq, 1) == -1) return -1;
     }
 
+    /* A spilled collection is saved as the real object. */
+    robj *spilled = NULL;
+    if (server.cmo_hybrid_enabled && cmoHybridIsSpilledObject(val)) {
+        spilled = cmoHybridMaterializeObject(val);
+        if (!spilled) return -1;
+        val = spilled;
+    }
+
     /* Save type, key, value */
     int rdbtype = rdbGetObjectType(val, rdbver);
     if (rdbtype == -1) {
@@ -1358,11 +1366,13 @@ int rdbSaveKeyValuePair(rio *rdb, robj *key, robj *val, long long expiretime, in
             serverLog(LL_WARNING, "Can't store key '%s' (db %d) in RDB version %d",
                       (char *)objectGetVal(key), dbid, rdbver);
         }
+        if (spilled) decrRefCount(spilled);
         return -1;
     }
-    if (rdbSaveType(rdb, rdbtype) == -1) return -1;
-    if (rdbSaveStringObject(rdb, key) == -1) return -1;
-    if (rdbSaveObject(rdb, val, key, dbid, rdbtype) == -1) return -1;
+    int saved = rdbSaveType(rdb, rdbtype) != -1 && rdbSaveStringObject(rdb, key) != -1 &&
+                rdbSaveObject(rdb, val, key, dbid, rdbtype) != -1;
+    if (spilled) decrRefCount(spilled);
+    if (!saved) return -1;
 
     /* Delay return if required (for testing) */
     if (server.rdb_key_save_delay) debugDelay(server.rdb_key_save_delay);
