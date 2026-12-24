@@ -274,16 +274,16 @@ start_server {tags {"cmo cmo-config-info external:skip"}} {
 
     test {rdb_saves_consecutive_failures counts failed saves and resets on success} {
         set dir [lindex [r config get dir] 1]
-        set ro [file join $dir ro-[pid]]
-        file mkdir $ro
-        file attributes $ro -permissions 0555
-        r config set dir $ro
+        # A directory whose name collides with the RDB file makes the final
+        # rename fail, so every save fails, also when the tests run as root
+        # (CI containers), where a read-only directory is still writable.
+        set rdb_path [file join $dir [lindex [r config get dbfilename] 1]]
+        file delete -force $rdb_path
+        file mkdir $rdb_path
         catch {r save}
         catch {r save}
         set failures [s rdb_saves_consecutive_failures]
-        r config set dir $dir
-        file attributes $ro -permissions 0755
-        file delete -force $ro
+        file delete -force $rdb_path
         assert {$failures >= 2}
         r save
         assert_equal 0 [s rdb_saves_consecutive_failures]
