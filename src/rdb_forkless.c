@@ -256,7 +256,7 @@ int snapshotForklessStart(const char *filename) {
 err:
     serverLog(LL_WARNING, "Forkless snapshot failed to start");
     snapshotReset();
-    server.lastbgsave_status = C_ERR;
+    rdbSetSaveStatus(C_ERR);
     return C_ERR;
 }
 
@@ -288,7 +288,7 @@ static int snapshotFinish(void) {
     server.dirty -= dirty_before;
     if (server.dirty < 0) server.dirty = 0;
     server.lastsave = time(NULL);
-    server.lastbgsave_status = C_OK;
+    rdbSetSaveStatus(C_OK);
     server.lastbgsave_type = RDB_BGSAVE_TYPE_FORKLESS;
     server.rdb_save_time_last = time(NULL) - server.rdb_save_time_start;
     server.rdb_save_time_start = -1;
@@ -311,7 +311,7 @@ void snapshotForklessCron(void) {
         if (snapshotPopOne() != C_OK) {
             serverLog(LL_WARNING, "Forkless snapshot write failed");
             snapshotForklessCancel();
-            server.lastbgsave_status = C_ERR;
+            rdbSetSaveStatus(C_ERR);
             return;
         }
         wrote++;
@@ -321,7 +321,7 @@ void snapshotForklessCron(void) {
     if (active && (!pending || hashtableSize(pending) == 0)) {
         if (snapshotFinish() != C_OK) {
             snapshotReset();
-            server.lastbgsave_status = C_ERR;
+            rdbSetSaveStatus(C_ERR);
             server.rdb_save_time_start = -1;
         }
     }
@@ -332,5 +332,5 @@ void snapshotForklessCancel(void) {
     serverLog(LL_NOTICE, "Forkless snapshot cancelled; previous dump left in place");
     snapshotReset();
     server.rdb_save_time_start = -1;
-    server.lastbgsave_status = C_ERR;
+    rdbSetSaveStatus(C_ERR);
 }

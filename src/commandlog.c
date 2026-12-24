@@ -31,13 +31,15 @@
 static commandlogEntry *commandlogCreateEntry(client *c, robj **argv, int argc, long long value, int type) {
     commandlogEntry *ce = zmalloc(sizeof(*ce));
     int j, ceargc = argc;
+    int max_argc = server.slowlog_entry_max_argc;
+    size_t max_string = (size_t)server.slowlog_entry_max_string_len;
 
-    if (ceargc > COMMANDLOG_ENTRY_MAX_ARGC) ceargc = COMMANDLOG_ENTRY_MAX_ARGC;
+    if (ceargc > max_argc) ceargc = max_argc;
     ce->argc = ceargc;
     ce->argv = zmalloc(sizeof(robj *) * ceargc);
     for (j = 0; j < ceargc; j++) {
         /* Logging too many arguments is a useless memory waste, so we stop
-         * at COMMANDLOG_ENTRY_MAX_ARGC, but use the last argument to specify
+         * at slowlog-entry-max-argc, but use the last argument to specify
          * how many remaining arguments there were in the original command. */
         if (ceargc != argc && j == ceargc - 1) {
             ce->argv[j] =
@@ -47,11 +49,11 @@ static commandlogEntry *commandlogCreateEntry(client *c, robj **argv, int argc, 
                 ce->argv[j] = shared.redacted;
                 /* Trim too long strings as well... */
             } else if (argv[j]->type == OBJ_STRING && sdsEncodedObject(argv[j]) &&
-                       sdslen(objectGetVal(argv[j])) > COMMANDLOG_ENTRY_MAX_STRING) {
-                sds s = sdsnewlen(objectGetVal(argv[j]), COMMANDLOG_ENTRY_MAX_STRING);
+                       sdslen(objectGetVal(argv[j])) > max_string) {
+                sds s = sdsnewlen(objectGetVal(argv[j]), max_string);
 
                 s = sdscatprintf(s, "... (%lu more bytes)",
-                                 (unsigned long)sdslen(objectGetVal(argv[j])) - COMMANDLOG_ENTRY_MAX_STRING);
+                                 (unsigned long)(sdslen(objectGetVal(argv[j])) - max_string));
                 ce->argv[j] = createObject(OBJ_STRING, s);
             } else if (argv[j]->refcount == OBJ_SHARED_REFCOUNT) {
                 ce->argv[j] = argv[j];
@@ -107,8 +109,16 @@ void commandlogInit(void) {
  * configured max length. */
 static void commandlogPushEntryIfNeeded(client *c, robj **argv, int argc, long long value, int type) {
     if (server.commandlog[type].threshold < 0 || server.commandlog[type].max_len == 0) return; /* The corresponding commandlog disabled */
-    if (value >= server.commandlog[type].threshold)
+    if (value >= server.commandlog[type].threshold) {
         listAddNodeHead(server.commandlog[type].entries, commandlogCreateEntry(c, argv, argc, value, type));
+        if (type == COMMANDLOG_TYPE_SLOW) {
+            long long ms = value / 1000;
+            server.stat_slowlog_commands_count++;
+            server.stat_slowlog_commands_time_ms_sum += ms;
+            if (ms > server.stat_slowlog_commands_time_ms_max) server.stat_slowlog_commands_time_ms_max = ms;
+            if (offCpuCurrentCycleExceeded()) server.stat_slow_command_off_cpu_events++;
+        }
+    }
 
     /* Remove old entries if needed. */
     while (listLength(server.commandlog[type].entries) > server.commandlog[type].max_len) listDelNode(server.commandlog[type].entries, listLast(server.commandlog[type].entries));

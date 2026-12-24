@@ -32,8 +32,8 @@
 
 #include "server.h"
 
-#define COMMANDLOG_ENTRY_MAX_ARGC 32
-#define COMMANDLOG_ENTRY_MAX_STRING 128
+/* Entry argument limits are the slowlog-entry-max-argc and
+ * slowlog-entry-max-string-len configs (defaults 32 and 128). */
 
 /* This structure defines an entry inside the command log list */
 typedef struct commandlogEntry {

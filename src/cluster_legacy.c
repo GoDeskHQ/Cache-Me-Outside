@@ -1529,6 +1529,14 @@ void clusterUpdateMyselfReplicaPriority(void) {
 void clusterInit(void) {
     int saveconf = 0;
 
+    /* cluster-bus-port-protected-mode: the cluster bus carries node state and
+     * failover votes, so refuse to start unless it is authenticated with TLS. */
+    if (server.cluster_bus_port_protected_mode && !server.tls_cluster) {
+        serverLog(LL_WARNING, "cluster-bus-port-protected-mode is enabled but tls-cluster is off. "
+                              "Enable tls-cluster or disable cluster-bus-port-protected-mode. Exiting.");
+        exit(1);
+    }
+
     server.cluster = zmalloc(sizeof(struct clusterState));
     server.cluster->myself = NULL;
     server.cluster->currentEpoch = 0;

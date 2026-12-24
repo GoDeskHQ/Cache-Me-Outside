@@ -82,3 +82,7 @@ On startup CMO loads the AOF when it is enabled, because that is the more comple
 - graceful stop: Compose sends SIGTERM and waits 20 seconds
 
 Extra `valkey-server` arguments can be appended to `docker run` / the Compose `command:`. The entrypoint forwards `"$@"` after its own flags.
+
+## Compatibility options and INFO fields
+
+Options and INFO fields added for client and dashboard compatibility, and the ones stored for features that are not built yet, are listed in [config-info-parity.md](config-info-parity.md).

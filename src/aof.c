@@ -1795,6 +1795,7 @@ cleanup:
 /* Load the AOF files according the aofManifest pointed by am. */
 int loadAppendOnlyFiles(aofManifest *am) {
     serverAssert(am != NULL);
+    server.stat_aof_cmd_duration = 0;
     int status, ret = AOF_OK;
     long long start;
     off_t total_size = 0, base_size = 0;
@@ -2932,6 +2933,7 @@ void backgroundRewriteDoneHandler(int exitcode, int bysignal) {
 
         server.aof_lastbgrewrite_status = C_OK;
         server.stat_aofrw_consecutive_failures = 0;
+        server.stat_aof_cmd_duration = 0;
 
         serverLog(LL_NOTICE, "Background AOF rewrite finished successfully");
         /* Change state from WAIT_REWRITE to ON if needed */

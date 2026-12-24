@@ -382,6 +382,7 @@ client *createClient(connection *conn) {
     c->capa = 0;
     c->slot = -1;
     c->ctime = c->last_interaction = server.unixtime;
+    c->last_query_ms = 0;
     c->duration = 0;
     clientSetDefaultAuth(c);
     c->slot_migration_job = NULL;
@@ -2719,6 +2720,7 @@ static void postWriteToReplica(client *c) {
             advanceReplicaReplBufferCursor(c, batch_uncompressed_bytes);
 
             compression->uncompressed_bytes += batch_uncompressed_bytes;
+            server.stat_net_repl_uncompressed_bytes += batch_uncompressed_bytes;
             compression->compressed_bytes += sdslen(compression->out_buf);
 
             /* Start the next batch. One batch's compressed output is bounded
@@ -4648,7 +4650,18 @@ static void prefetchCommandQueueKeys(client *c) {
     }
 }
 
+/* Pipeline depth accounting for INFO: commands run per query buffer pass. */
+static void recordPipelineLength(long long executed) {
+    if (executed <= 0) return;
+    server.stat_pipeline_length_sum += executed;
+    server.stat_pipeline_length_cnt++;
+}
+
 int processInputBuffer(client *c) {
+    long long executed = 0;
+    server.stat_client_processing_events++;
+    server.eventloop_processed_clients = 1;
+    c->last_query_ms = server.mstime;
     /* Parse the query buffer and/or execute already parsed commands. */
     while ((c->querybuf && c->qb_pos < sdslen(c->querybuf)) ||
            c->cmd_queue.off < c->cmd_queue.len) {
@@ -4696,14 +4709,17 @@ int processInputBuffer(client *c) {
 
         /* We are finally ready to execute the command. */
         c->flag.pending_command = 1;
+        executed++;
         if (processCommandAndResetClient(c) == C_ERR) {
             /* If the client is no longer valid, we avoid exiting this
              * loop and trimming the client buffer later. So we return
              * ASAP in that case. */
+            recordPipelineLength(executed);
             return C_ERR;
         }
     }
 
+    recordPipelineLength(executed);
     return C_OK;
 }
 

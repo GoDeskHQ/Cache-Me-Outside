@@ -293,7 +293,10 @@ ssize_t replDecodeToQueryBuf(client *primary, const void *wire_buf, size_t wire_
     primary->repl_data->read_reploff += (long long)produced;
 
     /* Plaintext stream confirmed: the reader is pure overhead from here on. */
-    if (reader->state == STREAM_PUSH_READER_PASSTHROUGH) replFreeStreamReader();
+    if (reader->state == STREAM_PUSH_READER_PASSTHROUGH)
+        replFreeStreamReader();
+    else
+        server.stat_net_repl_decompressed_bytes += (long long)produced;
     return (ssize_t)produced;
 }
 
@@ -2709,6 +2712,7 @@ void replicaAfterLoadPrimaryRDB(connection *conn, rdbSaveInfo *rsi, int disk_bas
     } else {
         replicationCreatePrimaryClient(server.repl_transfer_s, rsi->repl_stream_db);
         server.repl_state = REPL_STATE_CONNECTED;
+        replicationNoteLinkUp();
         server.repl_down_since = 0;
         /* The ACK allows the primary to start the command stream, so install
          * the reader first even though this path does not currently yield. */
@@ -4838,7 +4842,24 @@ void syncWithPrimary(connection *conn) {
     server.bio_repl_transfer_read = 0;
 }
 
+/* Replica link statistics for INFO replication. A sync attempt is counted
+ * each time we start connecting to the primary; the "current" count restarts
+ * when an established link goes down. Disconnected time accumulates between
+ * link down and the next link up. */
+void replicationNoteLinkUp(void) {
+    if (server.repl_down_since > 0 && server.unixtime > server.repl_down_since)
+        server.stat_total_disconnect_time += server.unixtime - server.repl_down_since;
+    server.repl_link_up_since = server.unixtime;
+}
+
+void replicationNoteLinkDown(void) {
+    server.repl_link_up_since = 0;
+    server.stat_master_current_sync_attempts = 0;
+}
+
 int connectWithPrimary(void) {
+    server.stat_master_total_sync_attempts++;
+    server.stat_master_current_sync_attempts++;
     server.repl_compression_advertised = REPL_COMPRESSION_CAPA_UNKNOWN;
     server.repl_transfer_s = connCreate(connTypeOfReplication());
     /* Tag main replication connection as high-priority before connecting so handshake,
@@ -5088,10 +5109,12 @@ void replicationHandlePrimaryDisconnection(void) {
     if (server.repl_state == REPL_STATE_CONNECTED && server.primary_host) {
         server.repl_state = REPL_STATE_CONNECT;
         server.repl_down_since = server.unixtime;
+        replicationNoteLinkDown();
     } else if (server.repl_state == REPL_STATE_CONNECTED) {
         /* primary_host is NULL: deliberate unset in progress. */
         server.repl_state = REPL_STATE_NONE;
         server.repl_down_since = server.unixtime;
+        replicationNoteLinkDown();
     }
     /* Any other repl_state means the state machine already moved on
      * (e.g. REPL_STATE_CONNECT, CONNECTING, NONE) — leave it untouched. */
@@ -5377,6 +5400,7 @@ void establishPrimaryConnection(void) {
     clientSetUser(server.primary, NULL, 1);
     server.primary->last_interaction = server.unixtime;
     server.repl_state = REPL_STATE_CONNECTED;
+    replicationNoteLinkUp();
     server.repl_down_since = 0;
 
     /* Fire the primary link modules event. */

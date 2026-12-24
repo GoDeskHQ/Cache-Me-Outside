@@ -1870,7 +1870,7 @@ int rdbSave(int req, char *filename, rdbSaveInfo *rsi, int rdbflags) {
     serverLog(LL_NOTICE, "DB saved on disk");
     server.dirty = 0;
     server.lastsave = time(NULL);
-    server.lastbgsave_status = C_OK;
+    rdbSetSaveStatus(C_OK);
     stopSaving(1);
     return C_OK;
 }
@@ -1943,7 +1943,7 @@ int rdbSaveBackground(int req, char *filename, rdbSaveInfo *rsi, int rdbflags) {
         /* Parent */
         if (childpid == -1) {
             server.rdb_child_sync_algo = ALGO_NONE; /* Roll back the caller's sync-algo assignment. */
-            server.lastbgsave_status = C_ERR;
+            rdbSetSaveStatus(C_ERR);
             server.lastbgsave_try = time(NULL);
             serverLog(LL_WARNING, "Can't save in background: fork: %s", strerror(errno));
             return C_ERR;
@@ -3451,13 +3451,13 @@ void startLoadingFile(size_t size, char *filename, int rdbflags) {
 /* Refresh the absolute loading progress info */
 void loadingAbsProgress(off_t pos) {
     server.loading_loaded_bytes = pos;
-    if (server.stat_peak_memory < zmalloc_used_memory()) server.stat_peak_memory = zmalloc_used_memory();
+    updatePeakMemory(zmalloc_used_memory());
 }
 
 /* Refresh the incremental loading progress info */
 void loadingIncrProgress(off_t size) {
     server.loading_loaded_bytes += size;
-    if (server.stat_peak_memory < zmalloc_used_memory()) server.stat_peak_memory = zmalloc_used_memory();
+    updatePeakMemory(zmalloc_used_memory());
 }
 
 /* Update the file name currently being loaded */
@@ -4537,7 +4537,12 @@ void saveCommand(client *c) {
     rsiptr = rdbPopulateSaveInfo(&rsi);
     if (rdbSave(REPLICA_REQ_NONE, server.rdb_filename, rsiptr, RDBFLAGS_NONE) == C_OK) {
         addReply(c, shared.ok);
-    } else if (server.cmo_disk_guard_active) {
+        return;
+    }
+    /* A failed foreground save counts as a consecutive failure, but leaves
+     * rdb_last_bgsave_status alone as before. */
+    server.stat_rdb_saves_consecutive_failures++;
+    if (server.cmo_disk_guard_active) {
         addReplyErrorFormat(c, "MISCONF Persistence disk safety guard active: %s",
                             server.cmo_disk_guard_reason);
     } else {
@@ -4784,7 +4789,7 @@ void rdbClearSaveState(time_t save_end) {
 
 /* Record persistence metrics when a background save completes. */
 void rdbRecordEndMetrics(int bgsave_type, int status, time_t save_end) {
-    server.lastbgsave_status = status;
+    rdbSetSaveStatus(status);
     server.lastbgsave_type = bgsave_type;
     if (status == C_OK) {
         server.dirty = server.dirty - server.dirty_before_bgsave;
