@@ -43,4 +43,4 @@ python3 integration/updater.py --check
 python3 integration/updater.py --apply
 ```
 
-`--apply` reads GitHub releases named `cmo-integration-vX.Y.Z`, downloads `cache-me-outside-integration.tar.gz` and `SHA256SUMS`, and writes files only when the checksum matches. It refuses other hosts, symlinks, and paths that leave the integration directory. When no release is published yet, `--check` reports that and leaves the files alone.
+`--apply` reads the GitGoat releases of the Cache Me Outside repository (tags `vX.Y.Z`, or the older `cmo-integration-vX.Y.Z`), downloads `cache-me-outside-integration.tar.gz` and `SHA256SUMS`, and writes files only when the checksum matches. It refuses other hosts, symlinks, and paths that leave the integration directory. When no release is published yet, `--check` reports that and leaves the files alone.

@@ -30,13 +30,23 @@ set(VALKEY_SERVER_SRCS
     ${CMAKE_SOURCE_DIR}/src/cmo_warm.c
     ${CMAKE_SOURCE_DIR}/src/cmo_hybrid.c
     ${CMAKE_SOURCE_DIR}/src/cmo_ttlseg.c
+    ${CMAKE_SOURCE_DIR}/src/cmo_disk.c
     ${CMAKE_SOURCE_DIR}/src/cmo_digest.c
     ${CMAKE_SOURCE_DIR}/src/bless.c
+    ${CMAKE_SOURCE_DIR}/src/t_set_expire.c
+    ${CMAKE_SOURCE_DIR}/src/backup.c
     ${CMAKE_SOURCE_DIR}/src/himport.c
     ${CMAKE_SOURCE_DIR}/src/t_stream_idmp.c
     ${CMAKE_SOURCE_DIR}/src/db.c
     ${CMAKE_SOURCE_DIR}/src/replication.c
     ${CMAKE_SOURCE_DIR}/src/rdb.c
+    ${CMAKE_SOURCE_DIR}/src/crdt/hlc.c
+    ${CMAKE_SOURCE_DIR}/src/crdt/merge.c
+    ${CMAKE_SOURCE_DIR}/src/crdt/peer.c
+    ${CMAKE_SOURCE_DIR}/src/rdb_forkless.c
+    ${CMAKE_SOURCE_DIR}/src/tier/vlog.c
+    ${CMAKE_SOURCE_DIR}/src/tier/evict.c
+    ${CMAKE_SOURCE_DIR}/src/tier/compact.c
     ${CMAKE_SOURCE_DIR}/src/t_string.c
     ${CMAKE_SOURCE_DIR}/src/t_list.c
     ${CMAKE_SOURCE_DIR}/src/t_set.c

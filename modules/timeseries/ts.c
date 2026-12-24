@@ -5,6 +5,7 @@
  *
  * Copyright (c) 2026, Cache Me Outside contributors.
  * Licensed under the BSD 3-Clause License, the same terms as the server.
+ * SPDX-License-Identifier: BSD-3-Clause
  */
 #include "chunk.h"
 

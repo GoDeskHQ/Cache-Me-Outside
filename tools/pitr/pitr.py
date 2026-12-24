@@ -72,6 +72,50 @@ def cut(data, target):
     return data, False
 
 
+def _rdb_string(data, pos):
+    """Read one RDB length-prefixed string (plain or integer-encoded). Returns (bytes, next_pos)."""
+    b = data[pos]
+    kind = b >> 6
+    if kind == 0:
+        n, pos = b & 0x3F, pos + 1
+    elif kind == 1:
+        n, pos = ((b & 0x3F) << 8) | data[pos + 1], pos + 2
+    elif b == 0x80:
+        n, pos = int.from_bytes(data[pos + 1:pos + 5], "big"), pos + 5
+    elif b == 0x81:
+        n, pos = int.from_bytes(data[pos + 1:pos + 9], "big"), pos + 9
+    elif b in (0xC0, 0xC1, 0xC2):
+        size = {0xC0: 1, 0xC1: 2, 0xC2: 4}[b]
+        v = int.from_bytes(data[pos + 1:pos + 1 + size], "little", signed=True)
+        return str(v).encode(), pos + 1 + size
+    else:
+        raise ValueError("unsupported RDB string encoding")
+    if pos + n > len(data):
+        raise ValueError("truncated RDB string")
+    return data[pos:pos + n], pos + n
+
+
+def base_time(data):
+    """Unix time a base file was written, or None when it cannot be told.
+
+    An AOF-format base starts with a #TS annotation (aof-timestamp-enabled); an
+    RDB-preamble base carries the "ctime" aux field right after its header.
+    """
+    try:
+        if data.startswith(b"#TS:"):
+            return int(data[4:data.index(b"\r\n")])
+        if data[:5] == b"REDIS" or data[:6] == b"VALKEY":
+            pos = 9
+            while pos < len(data) and data[pos] == 0xFA:
+                key, pos = _rdb_string(data, pos + 1)
+                val, pos = _rdb_string(data, pos)
+                if key == b"ctime":
+                    return int(val)
+    except (ValueError, IndexError):
+        pass
+    return None
+
+
 def restore(src, out, target):
     mf = [n for n in os.listdir(src) if n.endswith(".manifest")]
     if len(mf) != 1:
@@ -79,7 +123,22 @@ def restore(src, out, target):
     entries = read_manifest(os.path.join(src, mf[0]))
     base = [e for e in entries if e.get("type") == "b"]
     incr = sorted((e for e in entries if e.get("type") == "i"), key=lambda e: int(e["seq"]))
+    for e in base:
+        with open(os.path.join(src, e["file"]), "rb") as f:
+            written = base_time(f.read(65536))
+        if written is not None and target < written:
+            raise SystemExit("Target %d is earlier than the base file %s (written at %d); "
+                             "this AOF directory cannot restore that point." % (target, e["file"], written))
     os.makedirs(out, exist_ok=False)
+    try:
+        return _restore_into(src, out, target, mf[0], base, incr)
+    except BaseException:
+        # Never leave a half-written restore behind; the directory is ours (created above).
+        shutil.rmtree(out, ignore_errors=True)
+        raise
+
+
+def _restore_into(src, out, target, manifest, base, incr):
     kept = []
     for e in base:
         shutil.copyfile(os.path.join(src, e["file"]), os.path.join(out, e["file"]))
@@ -97,7 +156,7 @@ def restore(src, out, target):
             break
     if incr and not saw_ts:
         raise SystemExit("No #TS annotations found; enable aof-timestamp-enabled first.")
-    with open(os.path.join(out, mf[0]), "w") as f:
+    with open(os.path.join(out, manifest), "w") as f:
         for e in kept:
             f.write("file %s seq %s type %s\n" % (e["file"], e["seq"], e["type"]))
     return kept

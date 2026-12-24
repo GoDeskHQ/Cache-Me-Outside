@@ -20,6 +20,8 @@ valkey_build_and_install_bin(valkey-server "${VALKEY_SERVER_SRCS}" "${VALKEY_SER
 add_dependencies(valkey-server generate_commands_def)
 add_dependencies(valkey-server generate_fmtargs_h)
 add_dependencies(valkey-server release_header)
+# Sources in src/crdt/ and src/tier/ include "server.h"; the Makefile compiles with -I. from src/.
+target_include_directories(valkey-server PRIVATE ${CMAKE_SOURCE_DIR}/src)
 
 if (NOT BUILD_LUA STREQUAL "no")
     message(STATUS "Build Lua scripting engine module")

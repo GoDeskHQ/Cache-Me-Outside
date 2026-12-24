@@ -116,6 +116,38 @@ func TestCLISnapshotSidekarAndAutosave(t *testing.T) {
 		t.Fatalf("sidekar bridge failed: code=%d seenMCP=%d out=%s err=%s", code, seenMCP, out, errStr)
 	}
 
+	// The stdio config must work as generated: expand ${NAME} the way an MCP
+	// client does, then run the bridge with only that env block.
+	code, out, errStr = runCLI([]string{"sidekar", "connect", "--format", "stdio", "--token-env", "SIDEKAR_PAT", "--json"}, "", nil)
+	if code != 0 {
+		t.Fatalf("sidekar connect stdio --token-env failed: code=%d out=%s err=%s", code, out, errStr)
+	}
+	var stdioCfg struct {
+		MCPServers map[string]struct {
+			Args []string          `json:"args"`
+			Env  map[string]string `json:"env"`
+		} `json:"mcpServers"`
+	}
+	if err := json.Unmarshal([]byte(out), &stdioCfg); err != nil {
+		t.Fatalf("stdio config is not JSON: %v\n%s", err, out)
+	}
+	clientEnv := map[string]string{"SIDEKAR_PAT": "cmo_pat_test"}
+	childEnv := map[string]string{}
+	for k, v := range stdioCfg.MCPServers["sidekar"].Env {
+		childEnv[k] = os.Expand(v, func(n string) string { return clientEnv[n] })
+	}
+	var bridgeOut, bridgeErr bytes.Buffer
+	before := seenMCP
+	code = run(stdioCfg.MCPServers["sidekar"].Args, env{
+		in:     strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"initialize"}` + "\n"),
+		out:    &bridgeOut,
+		err:    &bridgeErr,
+		getenv: func(k string) string { return childEnv[k] },
+	})
+	if code != 0 || seenMCP != before+1 || !strings.Contains(bridgeOut.String(), "2024-11-05") {
+		t.Fatalf("bridge from generated stdio config failed: code=%d out=%s err=%s", code, bridgeOut.String(), bridgeErr.String())
+	}
+
 	// Memory autosave (encrypted bundle to disk)
 	outFile := filepath.Join(t.TempDir(), "nightly.json")
 	code, out, errStr = runCLI(
@@ -146,5 +178,85 @@ func TestCLISnapshotSidekarAndAutosave(t *testing.T) {
 	code, out, errStr = runCLI([]string{"memory", "rotate-key", "--bank", "alpha", "--json"}, "", nil)
 	if code != 0 || seenRotate != 1 || !strings.Contains(out, "encryptoglyph") {
 		t.Fatalf("rotate-key failed: code=%d rot=%d out=%s err=%s", code, seenRotate, out, errStr)
+	}
+}
+
+func TestSidekarConnectTokenPlaceholder(t *testing.T) {
+	const srvURL = "https://cmo.example.test"
+	connect := func(t *testing.T, extra ...string) map[string]any {
+		t.Helper()
+		var out, errBuf bytes.Buffer
+		args := append([]string{"sidekar", "connect", "--json"}, extra...)
+		code := run(args, env{
+			in:     strings.NewReader(""),
+			out:    &out,
+			err:    &errBuf,
+			getenv: func(k string) string { return map[string]string{"CMO_SERVER": srvURL}[k] },
+		})
+		if code != 0 {
+			t.Fatalf("%v failed (%d): out=%s err=%s", args, code, out.String(), errBuf.String())
+		}
+		if strings.Contains(out.String(), "envName") || strings.Contains(out.String(), `" + `) {
+			t.Fatalf("%v leaked Go source text into the config: %s", args, out.String())
+		}
+		var cfg map[string]any
+		if err := json.Unmarshal(out.Bytes(), &cfg); err != nil {
+			t.Fatalf("%v: invalid JSON: %v\n%s", args, err, out.String())
+		}
+		return cfg["mcpServers"].(map[string]any)["sidekar"].(map[string]any)
+	}
+	header := func(s map[string]any) string {
+		return s["headers"].(map[string]any)["Authorization"].(string)
+	}
+	envBlock := func(s map[string]any) map[string]string {
+		m := map[string]string{}
+		for k, v := range s["env"].(map[string]any) {
+			m[k] = v.(string)
+		}
+		return m
+	}
+
+	t.Run("http default", func(t *testing.T) {
+		s := connect(t)
+		if got := header(s); got != "Bearer ${CMO_TOKEN}" {
+			t.Fatalf("Authorization = %q, want %q", got, "Bearer ${CMO_TOKEN}")
+		}
+		if s["url"] != srvURL+"/api/mcp" || s["type"] != "http" {
+			t.Fatalf("unexpected http config: %v", s)
+		}
+	})
+	t.Run("http custom token env", func(t *testing.T) {
+		if got := header(connect(t, "--token-env", "SIDEKAR_PAT")); got != "Bearer ${SIDEKAR_PAT}" {
+			t.Fatalf("Authorization = %q, want %q", got, "Bearer ${SIDEKAR_PAT}")
+		}
+	})
+	t.Run("stdio default", func(t *testing.T) {
+		got := envBlock(connect(t, "--format", "stdio"))
+		want := map[string]string{"CMO_TOKEN": "${CMO_TOKEN}", "CMO_SERVER": srvURL}
+		if len(got) != len(want) || got["CMO_TOKEN"] != want["CMO_TOKEN"] || got["CMO_SERVER"] != want["CMO_SERVER"] {
+			t.Fatalf("env = %v, want %v", got, want)
+		}
+	})
+	t.Run("stdio custom token env", func(t *testing.T) {
+		got := envBlock(connect(t, "--format", "stdio", "--token-env", "SIDEKAR_PAT"))
+		if got["CMO_TOKEN"] != "${SIDEKAR_PAT}" || got["CMO_SERVER"] != srvURL || len(got) != 2 {
+			t.Fatalf("env = %v, want CMO_TOKEN=${SIDEKAR_PAT} and CMO_SERVER=%s", got, srvURL)
+		}
+	})
+	t.Run("text output", func(t *testing.T) {
+		var out, errBuf bytes.Buffer
+		code := run([]string{"sidekar", "connect"}, env{in: strings.NewReader(""), out: &out, err: &errBuf,
+			getenv: func(k string) string { return map[string]string{"CMO_SERVER": srvURL}[k] }})
+		if code != 0 || !strings.Contains(out.String(), `"Authorization": "Bearer ${CMO_TOKEN}"`) {
+			t.Fatalf("text output missing header: code=%d out=%s err=%s", code, out.String(), errBuf.String())
+		}
+	})
+	for _, bad := range []string{"1TOKEN", "CMO-TOKEN", "A B", "${X}", `X"Y`} {
+		var out, errBuf bytes.Buffer
+		code := run([]string{"sidekar", "connect", "--token-env", bad}, env{in: strings.NewReader(""), out: &out, err: &errBuf,
+			getenv: func(k string) string { return map[string]string{"CMO_SERVER": srvURL}[k] }})
+		if code == 0 || !strings.Contains(errBuf.String(), "invalid --token-env") {
+			t.Fatalf("--token-env %q accepted: code=%d out=%s err=%s", bad, code, out.String(), errBuf.String())
+		}
 	}
 }

@@ -38,6 +38,9 @@ jobs:
       - name: Mirror cut-over (GitGoat primary, no GitHub registry or services)
         run: python3 deploy/ci/check-mirror-cutover.py
 
+      - name: Every CMO Tcl test is in a CI test stage
+        run: python3 deploy/ci/check-cmo-test-list.py
+
       - name: License headers (REUSE)
         run: |
           python3 -m venv "${{ runner.temp }}/reuse"
@@ -96,6 +99,12 @@ jobs:
       - name: Checkout
         uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
+      - name: Python test dependencies (tools/requirements-test.txt)
+        run: |
+          python3 -m venv "${{ runner.temp }}/pydeps"
+          "${{ runner.temp }}/pydeps/bin/pip" install --quiet -r tools/requirements-test.txt
+          echo "${{ runner.temp }}/pydeps/bin" >> "$GITHUB_PATH"
+
       - name: Python helper tests
         run: deploy/ci/run-python-tests.sh
 
@@ -133,6 +142,20 @@ jobs:
 
       - name: Tcl test subset
         run: docker build -f deploy/ci/Dockerfile.server --target tcl -t cmo-ci-tcl .
+
+  engine-cmo:
+    name: CMO engine and module tests (Tcl, gtest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+
+      - name: CMO engine and module Tcl suites
+        run: docker build -f deploy/ci/Dockerfile.server --target tcl-cmo -t cmo-ci-tcl-cmo .
+
+      - name: Engine unit tests (gtest)
+        run: docker build -f deploy/ci/Dockerfile.server --target unit -t cmo-ci-unit .
 
   cmod:
     name: Go - cmod, cmo CLI, cmo-agent (vet, race tests, build)

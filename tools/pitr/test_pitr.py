@@ -42,6 +42,43 @@ class T(unittest.TestCase):
         with self.assertRaises(FileExistsError):
             pitr.restore(self.src, os.path.join(self.d, "o3"), 0)
 
+    def test_no_annotations_leaves_no_output_dir(self):
+        open(os.path.join(self.src, "a.incr.1.aof"), "wb").write(cmd(b"SET", b"k", b"1"))
+        open(os.path.join(self.src, "a.incr.2.aof"), "wb").write(cmd(b"SET", b"k", b"2"))
+        out = os.path.join(self.d, "o4")
+        with self.assertRaises(SystemExit):
+            pitr.restore(self.src, out, 150)
+        self.assertFalse(os.path.exists(out))
+
+    def test_corrupt_incr_leaves_no_output_dir(self):
+        open(os.path.join(self.src, "a.incr.1.aof"), "wb").write(b"#TS:100\r\ngarbage\r\n")
+        out = os.path.join(self.d, "o5")
+        with self.assertRaises(ValueError):
+            pitr.restore(self.src, out, 150)
+        self.assertFalse(os.path.exists(out))
+
+    def test_target_before_aof_base_is_refused(self):
+        open(os.path.join(self.src, "a.base.rdb"), "wb").write(b"#TS:90\r\n" + cmd(b"SET", b"k", b"0"))
+        out = os.path.join(self.d, "o6")
+        with self.assertRaises(SystemExit) as e:
+            pitr.restore(self.src, out, 50)
+        self.assertIn("earlier than the base", str(e.exception))
+        self.assertFalse(os.path.exists(out))
+        pitr.restore(self.src, out, 95)  # after the base: allowed
+        self.assertTrue(os.path.exists(os.path.join(out, "a.aof.manifest")))
+
+    def test_target_before_rdb_base_is_refused(self):
+        def s(b):
+            return bytes([len(b)]) + b
+        rdb = b"VALKEY080" + b"\xfa" + s(b"valkey-ver") + s(b"9.0.0") + b"\xfa" + s(b"redis-bits") + b"\xc0\x40" \
+            + b"\xfa" + s(b"ctime") + b"\xc2" + (1000).to_bytes(4, "little") + b"\xff"
+        self.assertEqual(pitr.base_time(rdb), 1000)
+        self.assertIsNone(pitr.base_time(b"REDIS-base"))
+        open(os.path.join(self.src, "a.base.rdb"), "wb").write(rdb)
+        with self.assertRaises(SystemExit):
+            pitr.restore(self.src, os.path.join(self.d, "o7"), 999)
+        self.assertFalse(os.path.exists(os.path.join(self.d, "o7")))
+
     def test_parse_ts(self):
         self.assertEqual(pitr.parse_ts("100"), 100)
         self.assertEqual(pitr.parse_ts("1970-01-01T08:00:10+08:00"), 10)

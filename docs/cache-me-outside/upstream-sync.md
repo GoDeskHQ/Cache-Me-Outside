@@ -14,4 +14,4 @@ The automation is parked in .github/workflows-disabled/ (see the README there). 
 
 If our unstable is already even with upstream, nothing is opened. If the merge conflicts, resolve the conflicts on that branch and push again. Do not discard the Cache Me Outside files (src/cmo_version.h, the cmo_version lines in src/server.c, deploy/, docs/cache-me-outside/, NOTICE and the CI workflows).
 
-After a sync pull request is opened, the workflow that has to stay green is CMO CI (.github/workflows/cmo-ci.yml). It guards branding, validates Compose and Helm, runs the Python helper tests, builds the server with -Werror, and runs the Tcl subset, the Go tests and the image smoke test.
+After a sync pull request is opened, the workflow that has to stay green is CMO CI (.github/workflows/cmo-ci.yml). It guards branding, validates Compose and Helm, runs the Python helper tests, builds the server with -Werror, and runs the Tcl subset, every Cache Me Outside engine and module Tcl suite, the engine unit tests (gtest), the Go tests and the image smoke test.

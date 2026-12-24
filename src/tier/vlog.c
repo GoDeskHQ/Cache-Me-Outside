@@ -109,7 +109,10 @@ tierRef *tierAppend(const char *buf, size_t len) {
     tier_spills++;
     if (server.tiering_debug_crash_after > 0 && tier_spills >= server.tiering_debug_crash_after) {
         unsigned char junk[8] = {1, 2, 3, 4, 5, 6, 7, 8};
-        pwrite(tier_fd, junk, sizeof(junk), (off_t)tier_end);
+        /* Best effort torn tail for the crash test; the result is irrelevant
+         * because the process exits next. */
+        if (pwrite(tier_fd, junk, sizeof(junk), (off_t)tier_end) < 0) {
+        }
         _exit(0);
     }
     return ref;

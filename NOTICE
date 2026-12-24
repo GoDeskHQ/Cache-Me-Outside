@@ -1,9 +1,15 @@
 Cache-Me-Outside
 Copyright (c) 2026 GoDesk
 
-Cache-Me-Outside is a fork of Valkey maintained by GoDesk for a home-lab cache.
-It is not affiliated with, endorsed by, or maintained by the Valkey project or
-Redis Ltd.
+Cache-Me-Outside is the GoDesk in-memory data platform: a server engine, the
+modules shipped with it, and the GoDesk control plane, command-line tools,
+SDKs, web console and desktop app around it. The engine is a fork of Valkey
+maintained by GoDesk. Cache-Me-Outside is not affiliated with, endorsed by, or
+maintained by the Valkey project or Redis Ltd.
+
+Code written by GoDesk for Cache-Me-Outside is Copyright (c) 2026 GoDesk and
+is licensed under the BSD 3-Clause License. REUSE.toml lists which paths are
+GoDesk code and which are inherited.
 
 Valkey and the Redis code it inherited are licensed under the BSD 3-Clause
 License. That license, including its copyright notices, is preserved in full
@@ -21,7 +27,9 @@ permission.
 
 Other components keep their own licenses. Those terms are recorded in
 REUSE.toml and the license texts under LICENSES/. Vendored code under deps/
-is upstream code and is not relicensed by this fork.
+is upstream code and is not relicensed by this fork. THIRD-PARTY-NOTICES.md
+lists the third-party components built into the server, the modules image,
+the Go programs and the web and desktop bundles, with their licenses.
 
 Binary and command names are unchanged. valkey-server, valkey-cli, and
 valkey-benchmark remain the primary programs. redis-server, redis-cli, and

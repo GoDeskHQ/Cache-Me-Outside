@@ -1910,6 +1910,15 @@ int resolveBgsaveType(void) {
                               "module has not declared VALKEYMODULE_OPTIONS_HANDLE_FORKLESS");
         return RDB_BGSAVE_TYPE_FORK;
     }
+    /* CMO hybrid storage and tiering keep values in process-wide flash stores
+     * and swap database entries from cron, outside the background iterator's
+     * protocol. The background save thread would read those stores and entries
+     * while the main thread changes them, so use a fork-based save instead. */
+    if (server.cmo_hybrid_enabled || server.tiering_enabled) {
+        serverLog(LL_WARNING, "Falling back to fork-based save: forkless is configured but CMO hybrid "
+                              "storage or tiering is enabled");
+        return RDB_BGSAVE_TYPE_FORK;
+    }
     return RDB_BGSAVE_TYPE_FORKLESS;
 }
 

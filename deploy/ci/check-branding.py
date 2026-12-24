@@ -73,6 +73,19 @@ USER_FACING_PREFIXES = (
 USER_FACING_SKIP = {"web/src/app.test.tsx"}
 USER_FACING_FORBIDDEN = re.compile(r"\b(redis|valkey)\b", re.I)
 
+# Desktop renderer and legacy site pages: same rule, except that the connection
+# URL scheme (redis:// and rediss://) and the program names (valkey-cli and the
+# other binaries) are protocol and compatibility identifiers and stay.
+APP_TEXT_PREFIXES = ("desktop/src/renderer/", "site/static/")
+APP_TEXT_FORBIDDEN = re.compile(
+    r"\b(redis|valkey)\b(?!s?://|-(cli|server|benchmark|sentinel|check-rdb|check-aof)\b)", re.I)
+
+# Package metadata and installer text (for example the Debian description that
+# `apt show` prints) must not name outside products. Lower-case program and
+# config file names (valkey-server, valkey.conf) are compatibility names and stay.
+PACKAGING_PREFIXES = ("packaging/",)
+PACKAGING_FORBIDDEN = re.compile(r"\b(Redis|Valkey|REDIS|VALKEY)\b")
+
 
 def tracked():
     out = subprocess.run(["git", "ls-files", "-z"], check=True, capture_output=True).stdout
@@ -114,6 +127,22 @@ for path in files:
     for n, line in enumerate(lines, 1):
         if USER_FACING_FORBIDDEN.search(line):
             problems.append("%s:%d: outside product name in user-facing surface: %s" % (path, n, line.strip()[:100]))
+
+for prefixes, rx, why in (
+    (APP_TEXT_PREFIXES, APP_TEXT_FORBIDDEN, "outside product name in app text"),
+    (PACKAGING_PREFIXES, PACKAGING_FORBIDDEN, "outside product name in package text"),
+):
+    for path in files:
+        if not path.startswith(prefixes) or path.lower().endswith(IMAGE_EXT) or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, encoding="utf-8") as fh:
+                lines = fh.read().splitlines()
+        except (UnicodeDecodeError, OSError):
+            continue
+        for n, line in enumerate(lines, 1):
+            if rx.search(line):
+                problems.append("%s:%d: %s: %s" % (path, n, why, line.strip()[:100]))
 
 if problems:
     print("\n".join(problems))

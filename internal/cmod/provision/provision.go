@@ -1,6 +1,9 @@
 // Package provision applies instance state. Ledger records the desired state
-// in the database only; the node agent that reconciles it on hosts is a later
-// batch and plugs in behind the same interface.
+// in the database only. The node agent (cmd/cmo-agent, internal/agent) pulls
+// that state from GET /api/nodes/desired, reconciles it on its host and posts
+// live state to POST /api/nodes/report. Instance metrics come from those
+// reports; Ledger.Metrics is the fallback when no recent report exists. A
+// push-style provisioner can still plug in behind the same interface.
 package provision
 
 import (

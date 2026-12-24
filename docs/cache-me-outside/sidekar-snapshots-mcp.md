@@ -139,6 +139,46 @@ cmo sidekar connect --server https://cachemeoutside.co --token-env CMO_TOKEN
 cmo sidekar connect --format stdio --server https://cachemeoutside.co --token-env CMO_TOKEN
 ```
 
+The generated config never contains the token itself. It refers to the
+environment variable named by `--token-env` (default `CMO_TOKEN`) with
+`${NAME}`, which the MCP client expands from its own environment:
+
+```json
+{
+  "mcpServers": {
+    "sidekar": {
+      "type": "http",
+      "url": "https://cachemeoutside.co/api/mcp",
+      "headers": {
+        "Authorization": "Bearer ${CMO_TOKEN}"
+      }
+    }
+  }
+}
+```
+
+With `--format stdio`, the bridge process always reads `CMO_TOKEN` and
+`CMO_SERVER`, so the env block maps them from the variable you chose
+(here `--token-env SIDEKAR_PAT`):
+
+```json
+{
+  "mcpServers": {
+    "sidekar": {
+      "command": "cmo",
+      "args": ["sidekar", "bridge", "--server", "https://cachemeoutside.co"],
+      "env": {
+        "CMO_SERVER": "https://cachemeoutside.co",
+        "CMO_TOKEN": "${SIDEKAR_PAT}"
+      }
+    }
+  }
+}
+```
+
+`--token-env` must be a plain variable name (letters, digits and `_`, not
+starting with a digit).
+
 ---
 
 ## 4. Encryptoglyph-Managed Memory Keys & Rotation

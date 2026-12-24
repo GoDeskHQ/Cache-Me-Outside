@@ -1,0 +1,4 @@
+# Third-party packages the Python helper tests import (tools/atrest, tools/oidc).
+# Everything else under tools/ uses the standard library only.
+# CI installs this into a virtualenv before deploy/ci/run-python-tests.sh.
+cryptography>=41

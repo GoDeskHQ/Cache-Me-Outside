@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "description": "Thin Node client for Cache Me Outside (wraps valkey-glide)",
   "main": "index.js",
-  "license": "SEE LICENSE IN ../../LICENSE",
+  "license": "BSD-3-Clause",
   "scripts": {
     "test": "node --test test/*.test.js"
   },

@@ -58,6 +58,12 @@ func cmdSidekar(ctx context.Context, args []string, e env) error {
 		if envName == "" {
 			envName = "CMO_TOKEN"
 		}
+		if !validEnvName(envName) {
+			return fmt.Errorf("invalid --token-env %q (use letters, digits and _; must not start with a digit)", envName)
+		}
+		// The MCP client expands ${NAME} from its own environment, so the
+		// token itself never appears in the generated config.
+		tokenRef := "${" + envName + "}"
 		mcpURL := srv + "/api/mcp"
 		var cfg map[string]any
 		switch strings.ToLower(strings.TrimSpace(*format)) {
@@ -67,7 +73,8 @@ func cmdSidekar(ctx context.Context, args []string, e env) error {
 					"sidekar": map[string]any{
 						"command": "cmo",
 						"args":    []string{"sidekar", "bridge", "--server", srv},
-						"env":     map[string]string{envName: " + envName + "},
+						// The bridge reads CMO_TOKEN and CMO_SERVER (see authed).
+						"env": map[string]string{"CMO_TOKEN": tokenRef, "CMO_SERVER": srv},
 					},
 				},
 			}
@@ -78,7 +85,7 @@ func cmdSidekar(ctx context.Context, args []string, e env) error {
 						"type": "http",
 						"url":  mcpURL,
 						"headers": map[string]string{
-							"Authorization": "Bearer  + envName + ",
+							"Authorization": "Bearer " + tokenRef,
 						},
 					},
 				},
@@ -111,6 +118,19 @@ func cmdSidekar(ctx context.Context, args []string, e env) error {
 		return runSidekarBridge(ctx, c, e.in, e.out)
 	}
 	return errors.New(sidekarUsage)
+}
+
+// validEnvName reports whether s is a portable environment variable name.
+func validEnvName(s string) bool {
+	for i, r := range s {
+		switch {
+		case r == '_', r >= 'A' && r <= 'Z', r >= 'a' && r <= 'z':
+		case r >= '0' && r <= '9' && i > 0:
+		default:
+			return false
+		}
+	}
+	return s != ""
 }
 
 // runSidekarBridge reads newline-delimited JSON-RPC 2.0 requests from in,
