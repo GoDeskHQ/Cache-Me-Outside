@@ -1824,10 +1824,13 @@ static int zuiCompareByRevCardinality(const void *s1, const void *s2) {
 #define REDIS_AGGR_SUM 1
 #define REDIS_AGGR_MIN 2
 #define REDIS_AGGR_MAX 3
+#define REDIS_AGGR_COUNT 4 /* score = sum of the weights of the inputs holding the member */
+/* What one input adds for a member: its weight for COUNT, weight x score otherwise. */
+#define zunionInterContribution(_w, _s, _aggr) ((_aggr) == REDIS_AGGR_COUNT ? (_w) : (_w) * (_s))
 #define zunionInterDictValue(_e) (dictGetVal(_e) == NULL ? 1.0 : *(double *)dictGetVal(_e))
 
 inline static void zunionInterAggregate(double *target, double val, int aggregate) {
-    if (aggregate == REDIS_AGGR_SUM) {
+    if (aggregate == REDIS_AGGR_SUM || aggregate == REDIS_AGGR_COUNT) {
         *target = *target + val;
         /* The result of adding two doubles is NaN when one variable
          * is +inf and the other is -inf. When these numbers are added,
@@ -2123,6 +2126,8 @@ static void zunionInterDiffGenericCommand(client *c, robj *dstkey, int numkeysIn
                     aggregate = REDIS_AGGR_MIN;
                 } else if (!strcasecmp(objectGetVal(c->argv[j]), "max")) {
                     aggregate = REDIS_AGGR_MAX;
+                } else if (!strcasecmp(objectGetVal(c->argv[j]), "count")) {
+                    aggregate = REDIS_AGGR_COUNT;
                 } else {
                     zfree(src);
                     addReplyErrorObject(c, shared.syntaxerr);
@@ -2176,17 +2181,17 @@ static void zunionInterDiffGenericCommand(client *c, robj *dstkey, int numkeysIn
             while (zuiNext(&src[0], &zval)) {
                 double score, value;
 
-                score = src[0].weight * zval.score;
+                score = zunionInterContribution(src[0].weight, zval.score, aggregate);
                 if (isnan(score)) score = 0;
 
                 for (j = 1; j < setnum; j++) {
                     /* It is not safe to access the zset we are
                      * iterating, so explicitly check for equal object. */
                     if (src[j].subject == src[0].subject) {
-                        value = zval.score * src[j].weight;
+                        value = zunionInterContribution(src[j].weight, zval.score, aggregate);
                         zunionInterAggregate(&score, value, aggregate);
                     } else if (zuiFind(&src[j], &zval, &value)) {
-                        value *= src[j].weight;
+                        value = zunionInterContribution(src[j].weight, value, aggregate);
                         zunionInterAggregate(&score, value, aggregate);
                     } else {
                         break;
@@ -2229,7 +2234,7 @@ static void zunionInterDiffGenericCommand(client *c, robj *dstkey, int numkeysIn
             zuiInitIterator(&src[i]);
             while (zuiNext(&src[i], &zval)) {
                 /* Initialize value */
-                double score = src[i].weight * zval.score;
+                double score = zunionInterContribution(src[i].weight, zval.score, aggregate);
                 if (isnan(score)) score = 0;
 
                 /* Search for this element in the accumulating dictionary. */

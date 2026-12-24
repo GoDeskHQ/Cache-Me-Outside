@@ -792,9 +792,12 @@ typedef enum {
 #define ARGS_SET_IFNE (1 << 13) /* Set only if values are not equal */
 #define ARGS_BYINT (1 << 14)    /* Set if the value needs to be incremented by an integer. */
 #define ARGS_BYFLOAT (1 << 15)  /* Set if the value needs to be incremented by a float. */
+#define ARGS_SET_IFDEQ (1 << 16) /* Set only if the value digest matches */
+#define ARGS_SET_IFDNE (1 << 17) /* Set only if the value digest does not match */
 
 #define ARGS_SET_CONDITIONAL \
-    (ARGS_SET_NX | ARGS_SET_XX | ARGS_SET_IFEQ | ARGS_SET_IFNE)
+    (ARGS_SET_NX | ARGS_SET_XX | ARGS_SET_IFEQ | ARGS_SET_IFNE | ARGS_SET_IFDEQ | ARGS_SET_IFDNE)
+int stringConditionEqual(robj *value, robj *comparison, int flags);
 
 /* An Object, that is a type able to hold a string / list / set */
 

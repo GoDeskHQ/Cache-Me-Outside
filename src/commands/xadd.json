@@ -18,6 +18,10 @@
             [
                 "9.2.0",
                 "Added the `IDMP` and `IDMPAUTO` options."
+            ],
+            [
+                "9.2.0",
+                "Added the `KEEPREF`, `DELREF` and `ACKED` options."
             ]
         ],
         "command_flags": [
@@ -66,6 +70,28 @@
                 "type": "pure-token",
                 "optional": true,
                 "since": "6.2.0"
+            },
+            {
+                "name": "ref-policy",
+                "type": "oneof",
+                "optional": true,
+                "arguments": [
+                    {
+                        "name": "keepref",
+                        "type": "pure-token",
+                        "token": "KEEPREF"
+                    },
+                    {
+                        "name": "delref",
+                        "type": "pure-token",
+                        "token": "DELREF"
+                    },
+                    {
+                        "name": "acked",
+                        "type": "pure-token",
+                        "token": "ACKED"
+                    }
+                ]
             },
             {
                 "name": "idmp",

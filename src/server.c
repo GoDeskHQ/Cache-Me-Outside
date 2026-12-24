@@ -8559,6 +8559,12 @@ int parseExtendedCommandArgumentsOrReply(client *c, int command_type, int start_
             *flags |= ARGS_SET_IFNE;
             *compare_val = next;
             j++;
+        } else if (next && !(*flags & ARGS_SET_CONDITIONAL) &&
+                   (command_type == COMMAND_SET || command_type == COMMAND_DELEX) &&
+                   (!strcasecmp(opt, "ifdeq") || !strcasecmp(opt, "ifdne"))) {
+            *flags |= (opt[3] == 'e' || opt[3] == 'E') ? ARGS_SET_IFDEQ : ARGS_SET_IFDNE;
+            *compare_val = next;
+            j++;
         } else if ((opt[0] == 'g' || opt[0] == 'G') &&
                    (opt[1] == 'e' || opt[1] == 'E') &&
                    (opt[2] == 't' || opt[2] == 'T') && opt[3] == '\0' &&

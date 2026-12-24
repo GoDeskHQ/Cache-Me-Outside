@@ -4,14 +4,23 @@
         "complexity": "O(1)",
         "group": "string",
         "since": "9.2.0",
-        "arity": 4,
+        "arity": -2,
         "function": "delexCommand",
-        "command_flags": ["FAST", "WRITE"],
-        "acl_categories": ["FAST", "STRING", "WRITE"],
-
+        "command_flags": [
+            "FAST",
+            "WRITE"
+        ],
+        "acl_categories": [
+            "FAST",
+            "STRING",
+            "WRITE"
+        ],
         "key_specs": [
             {
-                "flags": ["RM", "DELETE"],
+                "flags": [
+                    "RM",
+                    "DELETE"
+                ],
                 "begin_search": {
                     "index": {
                         "pos": 1
@@ -26,7 +35,6 @@
                 }
             }
         ],
-
         "reply_schema": {
             "oneOf": [
                 {
@@ -39,7 +47,6 @@
                 }
             ]
         },
-
         "arguments": [
             {
                 "name": "key",
@@ -63,6 +70,16 @@
                                 "name": "IFNE",
                                 "type": "pure-token",
                                 "token": "IFNE"
+                            },
+                            {
+                                "name": "IFDEQ",
+                                "type": "pure-token",
+                                "token": "IFDEQ"
+                            },
+                            {
+                                "name": "IFDNE",
+                                "type": "pure-token",
+                                "token": "IFDNE"
                             }
                         ]
                     },
@@ -70,8 +87,15 @@
                         "name": "value",
                         "type": "string"
                     }
-                ]
+                ],
+                "optional": true
             }
+        ],
+        "history": [
+            [
+                "9.2.0",
+                "Added the `IFDEQ` and `IFDNE` digest conditions; the condition is optional (without one, any key type is deleted)."
+            ]
         ]
     }
 }

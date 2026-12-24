@@ -100,29 +100,29 @@ void setGenericCommand(client *c,
     robj *existing_value = lookupKeyWrite(c->db, key);
     found = existing_value != NULL;
 
-    /* Handle the IFEQ or IFNE conditional check */
-    if (flags & ARGS_SET_IFEQ && found) {
+    /* Handle the IFEQ / IFNE (value) and IFDEQ / IFDNE (digest) conditional checks */
+    if (flags & (ARGS_SET_IFEQ | ARGS_SET_IFDEQ) && found) {
         if (!(flags & ARGS_SET_GET) && checkType(c, existing_value, OBJ_STRING)) {
             goto cleanup;
         }
 
-        if (compareStringObjects(existing_value, comparison) != 0) {
+        if (!stringConditionEqual(existing_value, comparison, flags)) {
             if (!(flags & ARGS_SET_GET)) {
                 addReply(c, abort_reply ? abort_reply : shared.null[c->resp]);
             }
             goto cleanup;
         }
-    } else if (flags & ARGS_SET_IFEQ && !found) {
+    } else if (flags & (ARGS_SET_IFEQ | ARGS_SET_IFDEQ) && !found) {
         if (!(flags & ARGS_SET_GET)) {
             addReply(c, abort_reply ? abort_reply : shared.null[c->resp]);
         }
         goto cleanup;
-    } else if (flags & ARGS_SET_IFNE && found) {
+    } else if (flags & (ARGS_SET_IFNE | ARGS_SET_IFDNE) && found) {
         if (!(flags & ARGS_SET_GET) && checkType(c, existing_value, OBJ_STRING)) {
             goto cleanup;
         }
 
-        if (compareStringObjects(existing_value, comparison) == 0) {
+        if (stringConditionEqual(existing_value, comparison, flags)) {
             if (!(flags & ARGS_SET_GET)) {
                 addReply(c, abort_reply ? abort_reply : shared.null[c->resp]);
             }
@@ -308,6 +308,22 @@ void delexCommand(client *c) {
     delexGenericCommand(c, flags, compare_val);
 }
 
+/* Compare a string value with the IF* argument: the value itself for
+ * IFEQ / IFNE, its DIGEST (hex, case-insensitive) for IFDEQ / IFDNE. */
+int stringConditionEqual(robj *value, robj *comparison, int flags) {
+    if (!(flags & (ARGS_SET_IFDEQ | ARGS_SET_IFDNE))) return compareStringObjects(value, comparison) == 0;
+    char hex[CMO_DIGEST_HEX_LEN + 1];
+    robj *dec = getDecodedObject(value);
+    sds v = objectGetVal(dec);
+    cmoDigestHex(v, sdslen(v), hex);
+    decrRefCount(dec);
+    robj *cmp = getDecodedObject(comparison);
+    sds c = objectGetVal(cmp);
+    int eq = sdslen(c) == CMO_DIGEST_HEX_LEN && !strncasecmp(c, hex, CMO_DIGEST_HEX_LEN);
+    decrRefCount(cmp);
+    return eq;
+}
+
 /* DELIFEQ key value */
 void delifeqCommand(client *c) {
     delexGenericCommand(c, ARGS_SET_IFEQ, c->argv[2]);
@@ -316,15 +332,17 @@ void delifeqCommand(client *c) {
 /* Implements DELEX and its conditional variants. */
 void delexGenericCommand(client *c, int flag, robj *compare_value) {
     robj *o;
-    if ((o = lookupKeyWriteOrReply(c, c->argv[1], shared.czero)) == NULL || checkType(c, o, OBJ_STRING)) return;
+    if ((o = lookupKeyWriteOrReply(c, c->argv[1], shared.czero)) == NULL) return;
+    /* Conditions compare string values; without one any type is deleted. */
+    if ((flag & ARGS_SET_CONDITIONAL) && checkType(c, o, OBJ_STRING)) return;
 
-    if (flag & ARGS_SET_IFEQ) {
-        if (compareStringObjects(o, compare_value) != 0) {
+    if (flag & (ARGS_SET_IFEQ | ARGS_SET_IFDEQ)) {
+        if (!stringConditionEqual(o, compare_value, flag)) {
             addReply(c, shared.czero);
             return;
         }
-    } else if (flag & ARGS_SET_IFNE) {
-        if (compareStringObjects(o, compare_value) == 0) {
+    } else if (flag & (ARGS_SET_IFNE | ARGS_SET_IFDNE)) {
+        if (stringConditionEqual(o, compare_value, flag)) {
             addReply(c, shared.czero);
             return;
         }
