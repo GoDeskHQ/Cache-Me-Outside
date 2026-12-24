@@ -37,8 +37,28 @@ enum {
   TS_AGG_MAX = 4,
   TS_AGG_COUNT = 5,
   TS_AGG_FIRST = 6,
-  TS_AGG_LAST = 7
+  TS_AGG_LAST = 7,
+  TS_AGG_RANGE = 8,
+  TS_AGG_STD_P = 9,
+  TS_AGG_STD_S = 10,
+  TS_AGG_VAR_P = 11,
+  TS_AGG_VAR_S = 12,
+  TS_AGG_TWA = 13
 };
+
+/* Running state of one aggregation bucket (also kept per compaction rule). */
+typedef struct tsAcc {
+  uint64_t count;
+  double sum, mean, m2; /* Welford for std/var */
+  double min, max, first, last;
+  int64_t first_ts, last_ts;
+  double twa_area; /* trapezoid area between samples, for twa */
+} tsAcc;
+
+void tsAccReset(tsAcc *a);
+void tsAccAdd(tsAcc *a, int64_t ts, double v);
+/* Final value of the bucket for aggregator agg. */
+double tsAccValue(const tsAcc *a, int agg);
 
 typedef struct tsSample {
   int64_t ts;
@@ -74,6 +94,18 @@ typedef struct tsLabel {
 
 typedef struct tsSeries tsSeries;
 
+/* A compaction rule kept on the source series. */
+typedef struct tsRule {
+  char *dest;      /* destination key name */
+  size_t dest_len;
+  int agg;         /* TS_AGG_* */
+  int64_t bucket;  /* bucket duration (ms) */
+  int64_t align;   /* bucket alignment (ms) */
+  int open;        /* a bucket is accumulating */
+  int64_t cur;     /* start of the open bucket */
+  tsAcc acc;       /* state of the open bucket */
+} tsRule;
+
 struct tsSeries {
   int64_t retention_ms;
   int dup_policy;
@@ -88,6 +120,12 @@ struct tsSeries {
   int has_sample;
   char *key;
   size_t key_len;
+  int nrules;
+  tsRule *rules;
+  char *src_key; /* set on a compaction destination */
+  size_t src_len;
+  int64_t ignore_max_time; /* IGNORE: 0/0 = off */
+  double ignore_max_val;
 };
 
 tsChunk *tsChunkCreate(size_t cap);
@@ -107,6 +145,7 @@ int tsSeriesVisit(const tsSeries *s,
 int tsAggregate(const tsSample *in, size_t n, int agg, int64_t bucket,
                 tsSample **out, size_t *out_n);
 int tsAggFromName(const char *name);
+const char *tsAggName(int agg);
 const char *tsDupPolicyName(int policy);
 int tsDupPolicyFromName(const char *name);
 

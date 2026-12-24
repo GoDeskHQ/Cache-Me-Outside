@@ -10,6 +10,9 @@
 
 #include "../src/valkeymodule.h"
 
+#include <ctype.h>
+#include <errno.h>
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -29,6 +32,16 @@ static char *dup_cstr(const char *p, size_t len) {
   memcpy(s, p, len);
   s[len] = '\0';
   return s;
+}
+
+static int string_to_ll(const char *p, long long *out) {
+  char *end;
+  errno = 0;
+  long long v = strtoll(p, &end, 10);
+  if (errno || end == p || *end)
+    return -1;
+  *out = v;
+  return 0;
 }
 
 static tsSeries *series_create(size_t chunk_size, int64_t retention,
@@ -67,6 +80,10 @@ static void series_free(tsSeries *s) {
     free(s->labels[i].val);
   }
   free(s->labels);
+  for (int i = 0; i < s->nrules; i++)
+    free(s->rules[i].dest);
+  free(s->rules);
+  free(s->src_key);
   free(s->key);
   free(s);
 }
@@ -241,10 +258,17 @@ static int rewrite_last_sample(tsSeries *s, double value) {
   return 0;
 }
 
-/* 0 stored, 1 duplicate ignored (FIRST), -1 block, -2 older, -3 oom. */
+/* 0 stored, 1 duplicate ignored (FIRST / IGNORE), 2 last sample updated,
+ * -1 block, -2 older, -3 oom. */
 static int series_add(tsSeries *s, int64_t ts, double value) {
   if (s->has_sample && ts < s->last_ts)
     return -2;
+  if (s->has_sample && s->dup_policy == TS_DUP_LAST && !s->src_key &&
+      (s->ignore_max_time > 0 || s->ignore_max_val > 0) &&
+      ts - s->last_ts <= s->ignore_max_time &&
+      fabs(value - s->last_value) <= s->ignore_max_val && !isnan(value) &&
+      !isnan(s->last_value))
+    return 1;
   if (s->has_sample && ts == s->last_ts) {
     double updated = value;
     if (s->dup_policy == TS_DUP_BLOCK)
@@ -259,7 +283,7 @@ static int series_add(tsSeries *s, int64_t ts, double value) {
       updated = s->last_value + value;
     if (rewrite_last_sample(s, updated) != 0)
       return -3;
-    return 0;
+    return 2;
   }
   if (chunk_push_sample(s, ts, value) != 0)
     return -3;
@@ -292,58 +316,103 @@ static int series_delete_range(tsSeries *s, int64_t from, int64_t to,
   return 0;
 }
 
-static int label_equals(const tsSeries *s, const char *key, const char *val) {
-  for (int i = 0; i < s->nlabels; i++) {
-    if (strcmp(s->labels[i].key, key) == 0 &&
-        strcmp(s->labels[i].val, val) == 0)
-      return 1;
-  }
-  return 0;
-}
-
+/* A label matcher. `val` holds one value, or a list "(a,b,...)" split into
+ * vals[]. An empty value means "label absent" (=) or "label present" (!=). */
 typedef struct tsFilter {
   char *expr;
   char *key;
   char *val;
   int negate;
+  int nvals;
+  char **vals;
 } tsFilter;
 
+static char *unquote(const char *p, size_t len) {
+  if (len >= 2 && (p[0] == '"' || p[0] == '\'') && p[len - 1] == p[0])
+    return dup_cstr(p + 1, len - 2);
+  return dup_cstr(p, len);
+}
+
+static void free_filter(tsFilter *f) {
+  free(f->key);
+  free(f->val);
+  for (int i = 0; i < f->nvals; i++)
+    free(f->vals[i]);
+  free(f->vals);
+  memset(f, 0, sizeof(*f));
+}
+
 static int parse_filter(const char *expr, tsFilter *f) {
+  memset(f, 0, sizeof(*f));
   const char *neq = strstr(expr, "!=");
   const char *eq = strchr(expr, '=');
-  f->expr = NULL;
-  f->key = NULL;
-  f->val = NULL;
-  f->negate = 0;
-  if (neq) {
+  const char *v;
+  if (neq && (!eq || neq < eq)) {
     f->negate = 1;
     f->key = dup_cstr(expr, (size_t)(neq - expr));
-    f->val = strdup(neq + 2);
+    v = neq + 2;
   } else if (eq && eq != expr) {
     f->key = dup_cstr(expr, (size_t)(eq - expr));
-    f->val = strdup(eq + 1);
+    v = eq + 1;
   } else {
     return -1;
   }
+  size_t vl = strlen(v);
+  if (vl >= 2 && v[0] == '(' && v[vl - 1] == ')') {
+    const char *p = v + 1, *end = v + vl - 1;
+    while (p <= end) {
+      const char *comma = p;
+      while (comma < end && *comma != ',')
+        comma++;
+      char **grown = realloc(f->vals, sizeof(char *) * (size_t)(f->nvals + 1));
+      if (!grown) {
+        free_filter(f);
+        return -1;
+      }
+      f->vals = grown;
+      f->vals[f->nvals++] = unquote(p, (size_t)(comma - p));
+      p = comma + 1;
+    }
+    f->val = strdup("");
+  } else {
+    f->val = unquote(v, vl);
+  }
   if (!f->key || !f->val || f->key[0] == '\0') {
-    free(f->key);
-    free(f->val);
+    free_filter(f);
     return -1;
   }
   return 0;
 }
 
+static const char *label_get(const tsSeries *s, const char *key) {
+  for (int i = 0; i < s->nlabels; i++)
+    if (strcmp(s->labels[i].key, key) == 0)
+      return s->labels[i].val;
+  return NULL;
+}
+
+static int filter_hit(const tsSeries *s, const tsFilter *f) {
+  const char *have = label_get(s, f->key);
+  int match;
+  if (f->nvals) {
+    match = 0;
+    for (int i = 0; have && i < f->nvals && !match; i++)
+      match = strcmp(have, f->vals[i]) == 0;
+  } else if (f->val[0] == '\0') {
+    /* "l=" -> absent; "l!=" -> present (negated below). */
+    match = have == NULL;
+    return f->negate ? !match : match;
+  } else {
+    match = have && strcmp(have, f->val) == 0;
+  }
+  return f->negate ? !match : match;
+}
+
 static int filters_match(const tsSeries *s, const tsFilter *filters,
                          int nfilters) {
-  for (int i = 0; i < nfilters; i++) {
-    int eq = label_equals(s, filters[i].key, filters[i].val);
-    if (filters[i].negate) {
-      if (eq)
-        return 0;
-    } else if (!eq) {
+  for (int i = 0; i < nfilters; i++)
+    if (!filter_hit(s, &filters[i]))
       return 0;
-    }
-  }
   return 1;
 }
 
@@ -497,6 +566,92 @@ static int apply_labels(ValkeyModuleCtx *ctx, tsSeries *s,
   return 0;
 }
 
+/* ---- compaction rules ----
+ * The open bucket of each rule accumulates samples; when a sample lands in a
+ * later bucket the finished one is written to the destination (bucket start
+ * timestamp). The open bucket is never written. */
+
+static int64_t bucket_start(int64_t ts, int64_t bucket, int64_t align) {
+  int64_t off = ts - align;
+  int64_t q = off / bucket;
+  if (off < 0 && off % bucket)
+    q--;
+  return align + q * bucket;
+}
+
+static tsSeries *open_existing(ValkeyModuleCtx *ctx, const char *name,
+                               size_t len) {
+  ValkeyModuleString *ks = ValkeyModule_CreateString(ctx, name, len);
+  ValkeyModuleKey *k =
+      ValkeyModule_OpenKey(ctx, ks, VALKEYMODULE_READ | VALKEYMODULE_WRITE);
+  ValkeyModule_FreeString(ctx, ks);
+  if (ValkeyModule_KeyType(k) != VALKEYMODULE_KEYTYPE_MODULE ||
+      ValkeyModule_ModuleTypeGetType(k) != TsType) {
+    ValkeyModule_CloseKey(k);
+    return NULL;
+  }
+  tsSeries *s = ValkeyModule_ModuleTypeGetValue(k);
+  ValkeyModule_CloseKey(k);
+  return s;
+}
+
+/* Write (or overwrite) the compacted sample at ts in dest. */
+static void dest_upsert(tsSeries *d, int64_t ts, double v) {
+  if (d->has_sample && ts == d->last_ts) {
+    rewrite_last_sample(d, v);
+  } else if (!d->has_sample || ts > d->last_ts) {
+    chunk_push_sample(d, ts, v);
+    trim_retention(d);
+  }
+}
+
+/* Recompute a rule's open bucket from the raw samples of the source. */
+static void rule_rebuild(tsSeries *s, tsRule *r) {
+  tsAccReset(&r->acc);
+  tsSample *samples = NULL;
+  size_t n = 0;
+  if (load_all_samples(s, &samples, &n) != 0)
+    return;
+  for (size_t i = 0; i < n; i++)
+    if (samples[i].ts >= r->cur && samples[i].ts < r->cur + r->bucket)
+      tsAccAdd(&r->acc, samples[i].ts, samples[i].value);
+  free(samples);
+}
+
+/* Called after a sample (ts, v) was stored in s. `updated` is set when the
+ * last sample was changed in place (duplicate policy / INCRBY). */
+static void apply_rules(ValkeyModuleCtx *ctx, tsSeries *s, int64_t ts,
+                        double v, int updated) {
+  for (int i = 0; i < s->nrules; i++) {
+    tsRule *r = &s->rules[i];
+    tsSeries *d = open_existing(ctx, r->dest, r->dest_len);
+    if (!d) {
+      /* Destination is gone: the rule goes with it. */
+      free(r->dest);
+      memmove(r, r + 1, sizeof(tsRule) * (size_t)(s->nrules - i - 1));
+      s->nrules--;
+      i--;
+      continue;
+    }
+    int64_t b = bucket_start(ts, r->bucket, r->align);
+    if (r->open && b > r->cur) {
+      if (r->acc.count)
+        dest_upsert(d, r->cur, tsAccValue(&r->acc, r->agg));
+      tsAccReset(&r->acc);
+      r->open = 0;
+    }
+    if (!r->open) {
+      r->open = 1;
+      r->cur = b;
+      tsAccReset(&r->acc);
+    }
+    if (updated)
+      rule_rebuild(s, r);
+    else
+      tsAccAdd(&r->acc, ts, v);
+  }
+}
+
 static int TsCreate_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
                             int argc) {
   ValkeyModule_AutoMemory(ctx);
@@ -558,6 +713,12 @@ static int add_one(ValkeyModuleCtx *ctx, ValkeyModuleString *keyname,
     ValkeyModule_ReplyWithError(ctx, "ERR out of memory");
     return -1;
   }
+  if (rc == 1) {
+    /* Ignored: report the latest timestamp. */
+    *stored_ts = s->last_ts;
+    return 0;
+  }
+  apply_rules(ctx, s, ts, value, rc == 2);
   *stored_ts = ts;
   return 0;
 }
@@ -609,7 +770,7 @@ static int TsMadd_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
   ValkeyModule_ReplyWithArray(ctx, n);
   for (int i = 0; i < n; i++) {
     int base = 1 + i * 3;
-    int64_t ts;
+    int64_t ts = 0;
     size_t len = 0;
     const char *p = ValkeyModule_StringPtrLen(argv[base + 1], &len);
     int ts_ok = 1;
@@ -656,6 +817,8 @@ static int TsMadd_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
       s = ValkeyModule_ModuleTypeGetValue(key);
     }
     int rc = series_add(s, ts, value);
+    if (rc == 0 || rc == 2)
+      apply_rules(ctx, s, ts, value, rc == 2);
     if (rc < 0) {
       const char *msg = rc == -2
                             ? "ERR timestamp is older than the latest sample"
@@ -880,10 +1043,8 @@ static int TsMrange_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
     if (parse_filter(ValkeyModule_StringPtrLen(argv[filter_at + i], NULL),
                      &filters[i]) != 0) {
       ValkeyModule_ReplyWithError(ctx, "ERR invalid filter");
-      for (int j = 0; j < i; j++) {
-        free(filters[j].key);
-        free(filters[j].val);
-      }
+      for (int j = 0; j < i; j++)
+        free_filter(&filters[j]);
       free(filters);
       return VALKEYMODULE_OK;
     }
@@ -917,10 +1078,8 @@ static int TsMrange_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
     free(scan.hits[i].key);
   }
   free(scan.hits);
-  for (int i = 0; i < nfilters; i++) {
-    free(filters[i].key);
-    free(filters[i].val);
-  }
+  for (int i = 0; i < nfilters; i++)
+    free_filter(&filters[i]);
   free(filters);
   return VALKEYMODULE_OK;
 }
@@ -969,8 +1128,973 @@ static int TsLabel_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
   return ValkeyModule_ReplyWithSimpleString(ctx, "OK");
 }
 
+/* ---- TS.INCRBY / TS.DECRBY ---- */
+static int incr_command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                        int argc, int sign) {
+  ValkeyModule_AutoMemory(ctx);
+  if (argc < 3)
+    return ValkeyModule_WrongArity(ctx);
+  double by;
+  if (ValkeyModule_StringToDouble(argv[2], &by) != VALKEYMODULE_OK || isnan(by))
+    return ValkeyModule_ReplyWithError(ctx, "ERR invalid value");
+  int64_t ts = (int64_t)ValkeyModule_Milliseconds();
+  int has_ts = 0;
+  /* Pull TIMESTAMP out; the rest are creation options. */
+  ValkeyModuleString **opts = ValkeyModule_PoolAlloc(ctx, sizeof(*opts) * (size_t)argc);
+  int nopts = 0;
+  for (int i = 3; i < argc; i++) {
+    const char *t = ValkeyModule_StringPtrLen(argv[i], NULL);
+    if (!strcasecmp(t, "TIMESTAMP") && i + 1 < argc) {
+      if (parse_timestamp(ctx, argv[++i], &ts, 1) != 0)
+        return VALKEYMODULE_OK;
+      has_ts = 1;
+    } else if (!strcasecmp(t, "UNCOMPRESSED")) {
+      continue;
+    } else {
+      opts[nopts++] = argv[i];
+    }
+  }
+  (void)has_ts;
+  int64_t retention = 0;
+  int dup_policy = TS_DUP_BLOCK;
+  size_t chunk_size = TS_CHUNK_DEFAULT_BYTES;
+  int labels_at = -1;
+  ValkeyModuleString **full = ValkeyModule_PoolAlloc(ctx, sizeof(*full) * (size_t)(nopts + 1));
+  full[0] = argv[0];
+  for (int i = 0; i < nopts; i++)
+    full[i + 1] = opts[i];
+  if (nopts && parse_create_options(ctx, full, nopts + 1, 1, &retention,
+                                    &dup_policy, &chunk_size, &labels_at) != 0)
+    return VALKEYMODULE_OK;
+  tsSeries *s = NULL;
+  ValkeyModuleKey *key = NULL;
+  int existed = ValkeyModule_KeyType(ValkeyModule_OpenKey(ctx, argv[1], VALKEYMODULE_READ)) != VALKEYMODULE_KEYTYPE_EMPTY;
+  if (open_series(ctx, argv[1], &s, &key, 1, retention, dup_policy,
+                  chunk_size) != 0)
+    return VALKEYMODULE_OK;
+  if (!existed && labels_at >= 0 &&
+      apply_labels(ctx, s, full, labels_at, nopts + 1) != 0)
+    return VALKEYMODULE_OK;
+  if (s->has_sample && ts < s->last_ts)
+    return ValkeyModule_ReplyWithError(
+        ctx, "TSDB: timestamp must be equal to or higher than the maximum "
+             "existing timestamp");
+  if (s->has_sample && isnan(s->last_value))
+    return ValkeyModule_ReplyWithError(ctx, "ERR the last value is NaN");
+  double base = s->has_sample ? s->last_value : 0;
+  double nv = base + sign * by;
+  int updated = 0;
+  if (s->has_sample && ts == s->last_ts) {
+    if (rewrite_last_sample(s, nv) != 0)
+      return ValkeyModule_ReplyWithError(ctx, "ERR out of memory");
+    updated = 1;
+  } else {
+    if (chunk_push_sample(s, ts, nv) != 0 || trim_retention(s) != 0)
+      return ValkeyModule_ReplyWithError(ctx, "ERR out of memory");
+  }
+  apply_rules(ctx, s, ts, nv, updated);
+  /* Replicate with the timestamp fixed so replicas store the same sample. */
+  char tsbuf[32];
+  snprintf(tsbuf, sizeof(tsbuf), "%lld", (long long)ts);
+  ValkeyModuleString **rep = ValkeyModule_PoolAlloc(ctx, sizeof(*rep) * (size_t)(nopts + 5));
+  int nrep = 0;
+  rep[nrep++] = argv[1];
+  rep[nrep++] = argv[2];
+  rep[nrep++] = ValkeyModule_CreateString(ctx, "TIMESTAMP", 9);
+  rep[nrep++] = ValkeyModule_CreateString(ctx, tsbuf, strlen(tsbuf));
+  for (int i = 0; i < nopts; i++)
+    rep[nrep++] = opts[i];
+  ValkeyModule_Replicate(ctx, sign > 0 ? "TS.INCRBY" : "TS.DECRBY", "v", rep,
+                         (size_t)nrep);
+  return ValkeyModule_ReplyWithLongLong(ctx, (long long)ts);
+}
+
+static int TsIncrBy_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                            int argc) {
+  return incr_command(ctx, argv, argc, 1);
+}
+
+static int TsDecrBy_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                            int argc) {
+  return incr_command(ctx, argv, argc, -1);
+}
+
+static void clear_labels(tsSeries *s) {
+  for (int i = 0; i < s->nlabels; i++) {
+    free(s->labels[i].key);
+    free(s->labels[i].val);
+  }
+  free(s->labels);
+  s->labels = NULL;
+  s->nlabels = 0;
+}
+
+/* Parse "IGNORE maxTimeDiff maxValDiff" at argv[i]; returns 0 ok. */
+static int parse_ignore(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                        int argc, int i, int64_t *t, double *v) {
+  long long tl;
+  if (i + 2 >= argc ||
+      ValkeyModule_StringToLongLong(argv[i + 1], &tl) != VALKEYMODULE_OK ||
+      tl < 0 ||
+      ValkeyModule_StringToDouble(argv[i + 2], v) != VALKEYMODULE_OK ||
+      *v < 0) {
+    ValkeyModule_ReplyWithError(ctx, "ERR invalid IGNORE");
+    return -1;
+  }
+  *t = (int64_t)tl;
+  return 0;
+}
+
+/* ---- TS.ALTER key [RETENTION] [CHUNK_SIZE] [DUPLICATE_POLICY] [IGNORE t v] [LABELS ...] ---- */
+static int TsAlter_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                           int argc) {
+  ValkeyModule_AutoMemory(ctx);
+  if (argc < 2)
+    return ValkeyModule_WrongArity(ctx);
+  int64_t retention = -1, ig_t = -1;
+  double ig_v = 0;
+  int dup = -1, labels_at = -1;
+  long long chunk = -1;
+  for (int i = 2; i < argc; i++) {
+    const char *t = ValkeyModule_StringPtrLen(argv[i], NULL);
+    if (!strcasecmp(t, "RETENTION")) {
+      long long v;
+      if (i + 1 >= argc ||
+          ValkeyModule_StringToLongLong(argv[++i], &v) != VALKEYMODULE_OK ||
+          v < 0)
+        return ValkeyModule_ReplyWithError(ctx, "ERR invalid RETENTION");
+      retention = v;
+    } else if (!strcasecmp(t, "CHUNK_SIZE")) {
+      if (i + 1 >= argc ||
+          ValkeyModule_StringToLongLong(argv[++i], &chunk) != VALKEYMODULE_OK ||
+          chunk <= 0)
+        return ValkeyModule_ReplyWithError(ctx, "ERR invalid CHUNK_SIZE");
+    } else if (!strcasecmp(t, "DUPLICATE_POLICY")) {
+      if (i + 1 >= argc ||
+          (dup = tsDupPolicyFromName(
+               ValkeyModule_StringPtrLen(argv[++i], NULL))) < 0)
+        return ValkeyModule_ReplyWithError(ctx, "ERR invalid duplicate policy");
+    } else if (!strcasecmp(t, "IGNORE")) {
+      if (parse_ignore(ctx, argv, argc, i, &ig_t, &ig_v) != 0)
+        return VALKEYMODULE_OK;
+      i += 2;
+    } else if (!strcasecmp(t, "LABELS")) {
+      labels_at = i + 1;
+      if ((argc - labels_at) % 2)
+        return ValkeyModule_ReplyWithError(ctx,
+                                           "ERR LABELS requires key value pairs");
+      break;
+    } else {
+      return ValkeyModule_ReplyWithError(ctx, "ERR syntax error");
+    }
+  }
+  tsSeries *s = NULL;
+  ValkeyModuleKey *key = NULL;
+  if (open_series(ctx, argv[1], &s, &key, 0, 0, TS_DUP_BLOCK,
+                  TS_CHUNK_DEFAULT_BYTES) != 0)
+    return VALKEYMODULE_OK;
+  if (!s)
+    return ValkeyModule_ReplyWithError(ctx, "ERR key does not exist");
+  if (retention >= 0) {
+    s->retention_ms = retention;
+    trim_retention(s);
+  }
+  if (chunk > 0) {
+    size_t c = (size_t)chunk;
+    s->chunk_size = c < TS_CHUNK_MIN_BYTES   ? TS_CHUNK_MIN_BYTES
+                    : c > TS_CHUNK_MAX_BYTES ? TS_CHUNK_MAX_BYTES
+                                             : c;
+  }
+  if (dup >= 0)
+    s->dup_policy = dup;
+  if (ig_t >= 0) {
+    s->ignore_max_time = ig_t;
+    s->ignore_max_val = ig_v;
+  }
+  if (labels_at >= 0) {
+    clear_labels(s);
+    if (apply_labels(ctx, s, argv, labels_at, argc) != 0)
+      return VALKEYMODULE_OK;
+  }
+  ValkeyModule_ReplicateVerbatim(ctx);
+  return ValkeyModule_ReplyWithSimpleString(ctx, "OK");
+}
+
+/* ---- TS.INFO key [DEBUG] ---- */
+static int TsInfo_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                          int argc) {
+  ValkeyModule_AutoMemory(ctx);
+  if (argc != 2 && argc != 3)
+    return ValkeyModule_WrongArity(ctx);
+  int debug = argc == 3;
+  if (debug && strcasecmp(ValkeyModule_StringPtrLen(argv[2], NULL), "DEBUG"))
+    return ValkeyModule_ReplyWithError(ctx, "ERR syntax error");
+  tsSeries *s = NULL;
+  ValkeyModuleKey *key = NULL;
+  if (open_series(ctx, argv[1], &s, &key, 0, 0, TS_DUP_BLOCK,
+                  TS_CHUNK_DEFAULT_BYTES) != 0)
+    return VALKEYMODULE_OK;
+  if (!s)
+    return ValkeyModule_ReplyWithError(ctx, "ERR key does not exist");
+  long long chunks = 0;
+  for (tsChunk *c = s->head; c; c = c->next)
+    chunks++;
+  ValkeyModule_ReplyWithMap(ctx, debug ? 16 : 14);
+  ValkeyModule_ReplyWithSimpleString(ctx, "totalSamples");
+  ValkeyModule_ReplyWithLongLong(ctx, (long long)s->total_samples);
+  ValkeyModule_ReplyWithSimpleString(ctx, "memoryUsage");
+  ValkeyModule_ReplyWithLongLong(ctx, (long long)tsSeriesStorageBytes(s));
+  ValkeyModule_ReplyWithSimpleString(ctx, "firstTimestamp");
+  ValkeyModule_ReplyWithLongLong(ctx, s->has_sample && s->head ? (long long)s->head->first_ts : 0);
+  ValkeyModule_ReplyWithSimpleString(ctx, "lastTimestamp");
+  ValkeyModule_ReplyWithLongLong(ctx, s->has_sample ? (long long)s->last_ts : 0);
+  ValkeyModule_ReplyWithSimpleString(ctx, "retentionTime");
+  ValkeyModule_ReplyWithLongLong(ctx, (long long)s->retention_ms);
+  ValkeyModule_ReplyWithSimpleString(ctx, "chunkCount");
+  ValkeyModule_ReplyWithLongLong(ctx, chunks);
+  ValkeyModule_ReplyWithSimpleString(ctx, "chunkSize");
+  ValkeyModule_ReplyWithLongLong(ctx, (long long)s->chunk_size);
+  ValkeyModule_ReplyWithSimpleString(ctx, "chunkType");
+  ValkeyModule_ReplyWithSimpleString(ctx, "compressed");
+  ValkeyModule_ReplyWithSimpleString(ctx, "duplicatePolicy");
+  char pol[16];
+  snprintf(pol, sizeof(pol), "%s", tsDupPolicyName(s->dup_policy));
+  for (char *p = pol; *p; p++)
+    *p = (char)tolower((unsigned char)*p);
+  ValkeyModule_ReplyWithSimpleString(ctx, pol);
+  ValkeyModule_ReplyWithSimpleString(ctx, "labels");
+  reply_labels(ctx, s);
+  ValkeyModule_ReplyWithSimpleString(ctx, "sourceKey");
+  if (s->src_key)
+    ValkeyModule_ReplyWithStringBuffer(ctx, s->src_key, s->src_len);
+  else
+    ValkeyModule_ReplyWithNull(ctx);
+  ValkeyModule_ReplyWithSimpleString(ctx, "rules");
+  ValkeyModule_ReplyWithArray(ctx, s->nrules);
+  for (int i = 0; i < s->nrules; i++) {
+    char agg[16];
+    snprintf(agg, sizeof(agg), "%s", tsAggName(s->rules[i].agg));
+    for (char *p = agg; *p; p++)
+      *p = (char)toupper((unsigned char)*p);
+    ValkeyModule_ReplyWithArray(ctx, 4);
+    ValkeyModule_ReplyWithStringBuffer(ctx, s->rules[i].dest, s->rules[i].dest_len);
+    ValkeyModule_ReplyWithLongLong(ctx, (long long)s->rules[i].bucket);
+    ValkeyModule_ReplyWithSimpleString(ctx, agg);
+    ValkeyModule_ReplyWithLongLong(ctx, (long long)s->rules[i].align);
+  }
+  ValkeyModule_ReplyWithSimpleString(ctx, "ignoreMaxTimeDiff");
+  ValkeyModule_ReplyWithLongLong(ctx, (long long)s->ignore_max_time);
+  ValkeyModule_ReplyWithSimpleString(ctx, "ignoreMaxValDiff");
+  ValkeyModule_ReplyWithDouble(ctx, s->ignore_max_val);
+  if (debug) {
+    ValkeyModule_ReplyWithSimpleString(ctx, "keySelfName");
+    ValkeyModule_ReplyWithString(ctx, argv[1]);
+    ValkeyModule_ReplyWithSimpleString(ctx, "Chunks");
+    ValkeyModule_ReplyWithArray(ctx, chunks);
+    for (tsChunk *c = s->head; c; c = c->next) {
+      ValkeyModule_ReplyWithMap(ctx, 5);
+      ValkeyModule_ReplyWithSimpleString(ctx, "startTimestamp");
+      ValkeyModule_ReplyWithLongLong(ctx, c->count ? (long long)c->first_ts : -1);
+      ValkeyModule_ReplyWithSimpleString(ctx, "endTimestamp");
+      ValkeyModule_ReplyWithLongLong(ctx, c->count ? (long long)c->last_ts : -1);
+      ValkeyModule_ReplyWithSimpleString(ctx, "samples");
+      ValkeyModule_ReplyWithLongLong(ctx, c->count);
+      ValkeyModule_ReplyWithSimpleString(ctx, "size");
+      ValkeyModule_ReplyWithLongLong(ctx, (long long)tsChunkBytes(c));
+      ValkeyModule_ReplyWithSimpleString(ctx, "bytesPerSample");
+      ValkeyModule_ReplyWithDouble(ctx, c->count ? (double)tsChunkBytes(c) / c->count : INFINITY);
+    }
+  }
+  return VALKEYMODULE_OK;
+}
+
+/* ---- TS.CREATERULE / TS.DELETERULE ---- */
+static int TsCreateRule_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                                int argc) {
+  ValkeyModule_AutoMemory(ctx);
+  if (argc != 6 && argc != 7)
+    return ValkeyModule_WrongArity(ctx);
+  if (strcasecmp(ValkeyModule_StringPtrLen(argv[3], NULL), "AGGREGATION"))
+    return ValkeyModule_ReplyWithError(ctx, "ERR syntax error");
+  int agg = tsAggFromName(ValkeyModule_StringPtrLen(argv[4], NULL));
+  long long bucket, align = 0;
+  if (agg <= 0 ||
+      ValkeyModule_StringToLongLong(argv[5], &bucket) != VALKEYMODULE_OK ||
+      bucket <= 0)
+    return ValkeyModule_ReplyWithError(ctx, "ERR invalid AGGREGATION");
+  if (argc == 7 &&
+      ValkeyModule_StringToLongLong(argv[6], &align) != VALKEYMODULE_OK)
+    return ValkeyModule_ReplyWithError(ctx, "ERR invalid alignTimestamp");
+  size_t sl, dl;
+  const char *sn = ValkeyModule_StringPtrLen(argv[1], &sl);
+  const char *dn = ValkeyModule_StringPtrLen(argv[2], &dl);
+  if (sl == dl && !memcmp(sn, dn, sl))
+    return ValkeyModule_ReplyWithError(
+        ctx, "TSDB: the source key and destination key should be different");
+  tsSeries *src = NULL, *dst = NULL;
+  ValkeyModuleKey *k1 = NULL, *k2 = NULL;
+  if (open_series(ctx, argv[1], &src, &k1, 0, 0, TS_DUP_BLOCK,
+                  TS_CHUNK_DEFAULT_BYTES) != 0)
+    return VALKEYMODULE_OK;
+  if (open_series(ctx, argv[2], &dst, &k2, 0, 0, TS_DUP_BLOCK,
+                  TS_CHUNK_DEFAULT_BYTES) != 0)
+    return VALKEYMODULE_OK;
+  if (!src || !dst)
+    return ValkeyModule_ReplyWithError(ctx, "TSDB: the key does not exist");
+  if (src->src_key)
+    return ValkeyModule_ReplyWithError(
+        ctx, "TSDB: the source key is already a destination of a compaction rule");
+  if (dst->src_key || dst->nrules)
+    return ValkeyModule_ReplyWithError(
+        ctx, "TSDB: the destination key already has a src rule or is a source of rules");
+  tsRule *grown = realloc(src->rules, sizeof(tsRule) * (size_t)(src->nrules + 1));
+  if (!grown)
+    return ValkeyModule_ReplyWithError(ctx, "ERR out of memory");
+  src->rules = grown;
+  tsRule *r = &src->rules[src->nrules++];
+  memset(r, 0, sizeof(*r));
+  r->dest = dup_cstr(dn, dl);
+  r->dest_len = dl;
+  r->agg = agg;
+  r->bucket = bucket;
+  r->align = align;
+  free(dst->src_key);
+  dst->src_key = dup_cstr(sn, sl);
+  dst->src_len = sl;
+  ValkeyModule_ReplicateVerbatim(ctx);
+  return ValkeyModule_ReplyWithSimpleString(ctx, "OK");
+}
+
+static int TsDeleteRule_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                                int argc) {
+  ValkeyModule_AutoMemory(ctx);
+  if (argc != 3)
+    return ValkeyModule_WrongArity(ctx);
+  tsSeries *src = NULL;
+  ValkeyModuleKey *k1 = NULL;
+  if (open_series(ctx, argv[1], &src, &k1, 0, 0, TS_DUP_BLOCK,
+                  TS_CHUNK_DEFAULT_BYTES) != 0)
+    return VALKEYMODULE_OK;
+  size_t dl;
+  const char *dn = ValkeyModule_StringPtrLen(argv[2], &dl);
+  for (int i = 0; src && i < src->nrules; i++) {
+    if (src->rules[i].dest_len == dl && !memcmp(src->rules[i].dest, dn, dl)) {
+      free(src->rules[i].dest);
+      memmove(&src->rules[i], &src->rules[i + 1],
+              sizeof(tsRule) * (size_t)(src->nrules - i - 1));
+      src->nrules--;
+      tsSeries *dst = open_existing(ctx, dn, dl);
+      if (dst) {
+        free(dst->src_key);
+        dst->src_key = NULL;
+        dst->src_len = 0;
+      }
+      ValkeyModule_ReplicateVerbatim(ctx);
+      return ValkeyModule_ReplyWithSimpleString(ctx, "OK");
+    }
+  }
+  return ValkeyModule_ReplyWithError(ctx, "TSDB: compaction rule does not exist");
+}
+
+/* ---- multi-series queries ---- */
+
+static int compile_filters(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                           int from, int to, tsFilter **out) {
+  int n = to - from;
+  if (n <= 0) {
+    ValkeyModule_ReplyWithError(ctx, "ERR FILTER is required");
+    return -1;
+  }
+  tsFilter *f = calloc((size_t)n, sizeof(tsFilter));
+  if (!f) {
+    ValkeyModule_ReplyWithError(ctx, "ERR out of memory");
+    return -1;
+  }
+  for (int i = 0; i < n; i++) {
+    if (parse_filter(ValkeyModule_StringPtrLen(argv[from + i], NULL), &f[i]) != 0) {
+      for (int j = 0; j < i; j++)
+        free_filter(&f[j]);
+      free(f);
+      ValkeyModule_ReplyWithError(ctx, "ERR invalid filter");
+      return -1;
+    }
+  }
+  *out = f;
+  return n;
+}
+
+static void free_filters(tsFilter *f, int n) {
+  for (int i = 0; i < n; i++)
+    free_filter(&f[i]);
+  free(f);
+}
+
+static int cmp_hit_key(const void *a, const void *b) {
+  const mrange_hit *x = a, *y = b;
+  return strcmp(x->key ? x->key : "", y->key ? y->key : "");
+}
+
+static void scan_matches(ValkeyModuleCtx *ctx, tsFilter *f, int nf,
+                         mrange_scan *scan) {
+  memset(scan, 0, sizeof(*scan));
+  scan->filters = f;
+  scan->nfilters = nf;
+  ValkeyModuleScanCursor *cursor = ValkeyModule_ScanCursorCreate();
+  while (ValkeyModule_Scan(ctx, cursor, mrange_on_key, scan)) {
+  }
+  ValkeyModule_ScanCursorDestroy(cursor);
+  qsort(scan->hits, (size_t)scan->n, sizeof(mrange_hit), cmp_hit_key);
+}
+
+static void free_scan(mrange_scan *scan) {
+  for (int i = 0; i < scan->n; i++)
+    free(scan->hits[i].key);
+  free(scan->hits);
+}
+
+/* Labels reply: none, all (WITHLABELS) or selected (nil when missing). */
+static void reply_labels_sel(ValkeyModuleCtx *ctx, const tsSeries *s,
+                             int withlabels, ValkeyModuleString **sel,
+                             int nsel) {
+  if (withlabels) {
+    reply_labels(ctx, s);
+  } else if (nsel) {
+    ValkeyModule_ReplyWithArray(ctx, nsel);
+    for (int i = 0; i < nsel; i++) {
+      const char *name = ValkeyModule_StringPtrLen(sel[i], NULL);
+      const char *v = label_get(s, name);
+      ValkeyModule_ReplyWithArray(ctx, 2);
+      ValkeyModule_ReplyWithString(ctx, sel[i]);
+      if (v)
+        ValkeyModule_ReplyWithCString(ctx, v);
+      else
+        ValkeyModule_ReplyWithNull(ctx);
+    }
+  } else {
+    ValkeyModule_ReplyWithArray(ctx, 0);
+  }
+}
+
+/* TS.QUERYINDEX filter... */
+static int TsQueryIndex_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                                int argc) {
+  ValkeyModule_AutoMemory(ctx);
+  if (argc < 2)
+    return ValkeyModule_WrongArity(ctx);
+  tsFilter *f;
+  int nf = compile_filters(ctx, argv, 1, argc, &f);
+  if (nf < 0)
+    return VALKEYMODULE_OK;
+  mrange_scan scan;
+  scan_matches(ctx, f, nf, &scan);
+  ValkeyModule_ReplyWithArray(ctx, scan.n);
+  for (int i = 0; i < scan.n; i++)
+    ValkeyModule_ReplyWithCString(ctx, scan.hits[i].key ? scan.hits[i].key : "");
+  free_scan(&scan);
+  free_filters(f, nf);
+  return VALKEYMODULE_OK;
+}
+
+/* TS.MGET [LATEST] [WITHLABELS | SELECTED_LABELS l...] FILTER expr... */
+static int TsMget_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                          int argc) {
+  ValkeyModule_AutoMemory(ctx);
+  if (argc < 3)
+    return ValkeyModule_WrongArity(ctx);
+  int withlabels = 0, sel_at = -1, nsel = 0, filter_at = -1;
+  for (int i = 1; i < argc; i++) {
+    const char *t = ValkeyModule_StringPtrLen(argv[i], NULL);
+    if (!strcasecmp(t, "LATEST")) {
+      continue;
+    } else if (!strcasecmp(t, "WITHLABELS")) {
+      withlabels = 1;
+    } else if (!strcasecmp(t, "SELECTED_LABELS")) {
+      sel_at = i + 1;
+      while (i + 1 < argc &&
+             strcasecmp(ValkeyModule_StringPtrLen(argv[i + 1], NULL), "FILTER")) {
+        i++;
+        nsel++;
+      }
+    } else if (!strcasecmp(t, "FILTER")) {
+      filter_at = i + 1;
+      break;
+    } else {
+      return ValkeyModule_ReplyWithError(ctx, "ERR syntax error");
+    }
+  }
+  if (withlabels && nsel)
+    return ValkeyModule_ReplyWithError(
+        ctx, "ERR WITHLABELS and SELECTED_LABELS are mutually exclusive");
+  if (filter_at < 0)
+    return ValkeyModule_ReplyWithError(ctx, "ERR FILTER is required");
+  tsFilter *f;
+  int nf = compile_filters(ctx, argv, filter_at, argc, &f);
+  if (nf < 0)
+    return VALKEYMODULE_OK;
+  mrange_scan scan;
+  scan_matches(ctx, f, nf, &scan);
+  ValkeyModule_ReplyWithArray(ctx, scan.n);
+  for (int i = 0; i < scan.n; i++) {
+    tsSeries *s = scan.hits[i].series;
+    ValkeyModule_ReplyWithArray(ctx, 3);
+    ValkeyModule_ReplyWithCString(ctx, scan.hits[i].key ? scan.hits[i].key : "");
+    reply_labels_sel(ctx, s, withlabels, sel_at >= 0 ? &argv[sel_at] : NULL, nsel);
+    if (s->has_sample) {
+      ValkeyModule_ReplyWithArray(ctx, 2);
+      ValkeyModule_ReplyWithLongLong(ctx, (long long)s->last_ts);
+      ValkeyModule_ReplyWithDouble(ctx, s->last_value);
+    } else {
+      ValkeyModule_ReplyWithArray(ctx, 0);
+    }
+  }
+  free_scan(&scan);
+  free_filters(f, nf);
+  return VALKEYMODULE_OK;
+}
+
+/* Options shared by TS.MRANGE / TS.MREVRANGE. */
+typedef struct mq_opts {
+  int64_t from, to;
+  int reverse;
+  int withlabels;
+  ValkeyModuleString **sel;
+  int nsel;
+  long long count;
+  int filter_value;
+  double vmin, vmax;
+  int64_t *ts_filter;
+  int nts;
+  int agg;
+  int64_t bucket, align;
+  int bucket_ts; /* 0 start, 1 end, 2 mid */
+  int empty;
+  int groupby;
+  const char *group_label;
+  int reducer;
+} mq_opts;
+
+static int cmp_i64(const void *a, const void *b) {
+  int64_t x = *(const int64_t *)a, y = *(const int64_t *)b;
+  return x < y ? -1 : x > y;
+}
+
+/* Samples of one series after filtering and aggregation (oldest first). */
+static tsSample *mq_samples(const tsSeries *s, const mq_opts *o, size_t *n) {
+  tsSample *all = NULL;
+  size_t na = 0;
+  *n = 0;
+  if (load_all_samples(s, &all, &na) != 0)
+    return NULL;
+  size_t k = 0;
+  for (size_t i = 0; i < na; i++) {
+    tsSample x = all[i];
+    if (x.ts < o->from || x.ts > o->to)
+      continue;
+    if (o->filter_value && (x.value < o->vmin || x.value > o->vmax))
+      continue;
+    if (o->nts && !bsearch(&x.ts, o->ts_filter, (size_t)o->nts, sizeof(int64_t), cmp_i64))
+      continue;
+    all[k++] = x;
+  }
+  if (o->agg == TS_AGG_NONE) {
+    *n = k;
+    return all;
+  }
+  /* Aggregate with alignment by shifting timestamps. */
+  for (size_t i = 0; i < k; i++)
+    all[i].ts -= o->align;
+  tsSample *agg = NULL;
+  size_t ng = 0;
+  if (tsAggregate(all, k, o->agg, o->bucket, &agg, &ng) != 0) {
+    free(all);
+    return NULL;
+  }
+  free(all);
+  /* EMPTY: fill missing buckets between the first and last bucket. */
+  if (o->empty && ng > 1) {
+    size_t span = (size_t)((agg[ng - 1].ts - agg[0].ts) / o->bucket) + 1;
+    tsSample *full = malloc(sizeof(tsSample) * span);
+    if (full) {
+      size_t j = 0;
+      double last = NAN;
+      for (size_t b = 0; b < span; b++) {
+        int64_t t = agg[0].ts + (int64_t)b * o->bucket;
+        if (j < ng && agg[j].ts == t) {
+          full[b] = agg[j++];
+          last = full[b].value;
+        } else {
+          full[b].ts = t;
+          full[b].value = (o->agg == TS_AGG_SUM || o->agg == TS_AGG_COUNT) ? 0
+                          : o->agg == TS_AGG_LAST                        ? last
+                                                                         : NAN;
+        }
+      }
+      free(agg);
+      agg = full;
+      ng = span;
+    }
+  }
+  for (size_t i = 0; i < ng; i++) {
+    agg[i].ts += o->align;
+    if (o->bucket_ts == 1)
+      agg[i].ts += o->bucket;
+    else if (o->bucket_ts == 2)
+      agg[i].ts += o->bucket / 2;
+  }
+  *n = ng;
+  return agg;
+}
+
+static void mq_reply_samples(ValkeyModuleCtx *ctx, tsSample *v, size_t n,
+                             const mq_opts *o) {
+  size_t m = n;
+  if (o->count >= 0 && (size_t)o->count < m)
+    m = (size_t)o->count;
+  ValkeyModule_ReplyWithArray(ctx, (long)m);
+  for (size_t i = 0; i < m; i++) {
+    tsSample *x = o->reverse ? &v[n - 1 - i] : &v[i];
+    ValkeyModule_ReplyWithArray(ctx, 2);
+    ValkeyModule_ReplyWithLongLong(ctx, (long long)x->ts);
+    ValkeyModule_ReplyWithDouble(ctx, x->value);
+  }
+}
+
+/* Combine aligned samples of several series with a reducer. */
+static tsSample *mq_reduce(tsSample **sets, size_t *ns, int nsets, int reducer,
+                           size_t *out_n) {
+  size_t total = 0;
+  for (int i = 0; i < nsets; i++)
+    total += ns[i];
+  tsSample *all = malloc(sizeof(tsSample) * (total ? total : 1));
+  size_t k = 0;
+  for (int i = 0; i < nsets; i++)
+    for (size_t j = 0; j < ns[i]; j++)
+      all[k++] = sets[i][j];
+  /* sort by timestamp (stable enough for reduction) */
+  for (size_t i = 1; i < k; i++) {
+    tsSample x = all[i];
+    size_t j = i;
+    while (j > 0 && all[j - 1].ts > x.ts) {
+      all[j] = all[j - 1];
+      j--;
+    }
+    all[j] = x;
+  }
+  tsSample *out = malloc(sizeof(tsSample) * (k ? k : 1));
+  size_t m = 0;
+  for (size_t i = 0; i < k;) {
+    tsAcc a;
+    tsAccReset(&a);
+    size_t j = i;
+    while (j < k && all[j].ts == all[i].ts) {
+      tsAccAdd(&a, all[i].ts, all[j].value);
+      j++;
+    }
+    out[m].ts = all[i].ts;
+    out[m].value = tsAccValue(&a, reducer);
+    m++;
+    i = j;
+  }
+  free(all);
+  *out_n = m;
+  return out;
+}
+
+static int mrange_generic(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                          int argc, int reverse) {
+  ValkeyModule_AutoMemory(ctx);
+  if (argc < 4)
+    return ValkeyModule_WrongArity(ctx);
+  mq_opts o;
+  memset(&o, 0, sizeof(o));
+  o.reverse = reverse;
+  o.count = -1;
+  if (parse_timestamp(ctx, argv[1], &o.from, 0) != 0 ||
+      parse_timestamp(ctx, argv[2], &o.to, 0) != 0)
+    return VALKEYMODULE_OK;
+  if (o.from < 0)
+    o.from = 0;
+  int filter_at = -1, filter_end = argc;
+  const char *align_tok = NULL;
+  for (int i = 3; i < argc; i++) {
+    const char *t = ValkeyModule_StringPtrLen(argv[i], NULL);
+    if (!strcasecmp(t, "LATEST")) {
+      continue;
+    } else if (!strcasecmp(t, "WITHLABELS")) {
+      o.withlabels = 1;
+    } else if (!strcasecmp(t, "SELECTED_LABELS")) {
+      o.sel = &argv[i + 1];
+      while (i + 1 < argc) {
+        const char *n = ValkeyModule_StringPtrLen(argv[i + 1], NULL);
+        if (!strcasecmp(n, "FILTER") || !strcasecmp(n, "COUNT") ||
+            !strcasecmp(n, "AGGREGATION") || !strcasecmp(n, "ALIGN") ||
+            !strcasecmp(n, "FILTER_BY_TS") || !strcasecmp(n, "FILTER_BY_VALUE"))
+          break;
+        i++;
+        o.nsel++;
+      }
+    } else if (!strcasecmp(t, "COUNT")) {
+      if (i + 1 >= argc ||
+          ValkeyModule_StringToLongLong(argv[++i], &o.count) != VALKEYMODULE_OK ||
+          o.count < 0)
+        return ValkeyModule_ReplyWithError(ctx, "ERR invalid COUNT");
+    } else if (!strcasecmp(t, "FILTER_BY_VALUE")) {
+      if (i + 2 >= argc ||
+          ValkeyModule_StringToDouble(argv[i + 1], &o.vmin) != VALKEYMODULE_OK ||
+          ValkeyModule_StringToDouble(argv[i + 2], &o.vmax) != VALKEYMODULE_OK)
+        return ValkeyModule_ReplyWithError(ctx, "ERR invalid FILTER_BY_VALUE");
+      o.filter_value = 1;
+      i += 2;
+    } else if (!strcasecmp(t, "FILTER_BY_TS")) {
+      o.ts_filter = ValkeyModule_PoolAlloc(ctx, sizeof(int64_t) * (size_t)argc);
+      while (i + 1 < argc) {
+        long long v;
+        if (ValkeyModule_StringToLongLong(argv[i + 1], &v) != VALKEYMODULE_OK)
+          break;
+        o.ts_filter[o.nts++] = v;
+        i++;
+      }
+      if (!o.nts)
+        return ValkeyModule_ReplyWithError(ctx, "ERR invalid FILTER_BY_TS");
+      qsort(o.ts_filter, (size_t)o.nts, sizeof(int64_t), cmp_i64);
+    } else if (!strcasecmp(t, "ALIGN")) {
+      if (i + 1 >= argc)
+        return ValkeyModule_ReplyWithError(ctx, "ERR syntax error");
+      align_tok = ValkeyModule_StringPtrLen(argv[++i], NULL);
+    } else if (!strcasecmp(t, "AGGREGATION")) {
+      if (i + 2 >= argc)
+        return ValkeyModule_ReplyWithError(ctx, "ERR syntax error");
+      o.agg = tsAggFromName(ValkeyModule_StringPtrLen(argv[++i], NULL));
+      long long b;
+      if (o.agg <= 0 ||
+          ValkeyModule_StringToLongLong(argv[++i], &b) != VALKEYMODULE_OK ||
+          b <= 0)
+        return ValkeyModule_ReplyWithError(ctx, "ERR invalid AGGREGATION");
+      o.bucket = b;
+    } else if (!strcasecmp(t, "BUCKETTIMESTAMP")) {
+      if (i + 1 >= argc)
+        return ValkeyModule_ReplyWithError(ctx, "ERR syntax error");
+      const char *bt = ValkeyModule_StringPtrLen(argv[++i], NULL);
+      if (!strcmp(bt, "-") || !strcasecmp(bt, "start"))
+        o.bucket_ts = 0;
+      else if (!strcmp(bt, "+") || !strcasecmp(bt, "end"))
+        o.bucket_ts = 1;
+      else if (!strcmp(bt, "~") || !strcasecmp(bt, "mid"))
+        o.bucket_ts = 2;
+      else
+        return ValkeyModule_ReplyWithError(ctx, "ERR invalid BUCKETTIMESTAMP");
+    } else if (!strcasecmp(t, "EMPTY")) {
+      o.empty = 1;
+    } else if (!strcasecmp(t, "FILTER")) {
+      filter_at = i + 1;
+      for (int j = filter_at; j < argc; j++)
+        if (!strcasecmp(ValkeyModule_StringPtrLen(argv[j], NULL), "GROUPBY")) {
+          filter_end = j;
+          break;
+        }
+      if (filter_end < argc) {
+        if (filter_end + 3 >= argc + 0 && filter_end + 3 != argc)
+          return ValkeyModule_ReplyWithError(ctx, "ERR syntax error");
+        if (filter_end + 4 != argc ||
+            strcasecmp(ValkeyModule_StringPtrLen(argv[filter_end + 2], NULL), "REDUCE"))
+          return ValkeyModule_ReplyWithError(ctx, "ERR syntax error");
+        o.groupby = 1;
+        o.group_label = ValkeyModule_StringPtrLen(argv[filter_end + 1], NULL);
+        o.reducer = tsAggFromName(ValkeyModule_StringPtrLen(argv[filter_end + 3], NULL));
+        if (o.reducer <= 0 || o.reducer == TS_AGG_FIRST ||
+            o.reducer == TS_AGG_LAST || o.reducer == TS_AGG_TWA)
+          return ValkeyModule_ReplyWithError(ctx, "ERR invalid reducer");
+      }
+      break;
+    } else {
+      return ValkeyModule_ReplyWithError(ctx, "ERR syntax error");
+    }
+  }
+  if (o.withlabels && o.nsel)
+    return ValkeyModule_ReplyWithError(
+        ctx, "ERR WITHLABELS and SELECTED_LABELS are mutually exclusive");
+  if (align_tok) {
+    if (!o.agg)
+      return ValkeyModule_ReplyWithError(ctx, "ERR ALIGN requires AGGREGATION");
+    long long a;
+    if (!strcmp(align_tok, "-") || !strcasecmp(align_tok, "start"))
+      a = o.from;
+    else if (!strcmp(align_tok, "+") || !strcasecmp(align_tok, "end"))
+      a = o.to;
+    else if (string_to_ll(align_tok, &a) != 0)
+      return ValkeyModule_ReplyWithError(ctx, "ERR invalid ALIGN");
+    o.align = o.bucket ? ((a % o.bucket) + o.bucket) % o.bucket : 0;
+  }
+  if (filter_at < 0)
+    return ValkeyModule_ReplyWithError(ctx, "ERR FILTER is required");
+  tsFilter *f;
+  int nf = compile_filters(ctx, argv, filter_at, filter_end, &f);
+  if (nf < 0)
+    return VALKEYMODULE_OK;
+  mrange_scan scan;
+  scan_matches(ctx, f, nf, &scan);
+
+  if (!o.groupby) {
+    ValkeyModule_ReplyWithArray(ctx, scan.n);
+    for (int i = 0; i < scan.n; i++) {
+      tsSeries *s = scan.hits[i].series;
+      ValkeyModule_ReplyWithArray(ctx, 3);
+      ValkeyModule_ReplyWithCString(ctx, scan.hits[i].key ? scan.hits[i].key : "");
+      reply_labels_sel(ctx, s, o.withlabels, o.sel, o.nsel);
+      size_t n = 0;
+      tsSample *v = mq_samples(s, &o, &n);
+      mq_reply_samples(ctx, v, n, &o);
+      free(v);
+    }
+  } else {
+    /* Groups in order of first appearance of each label value. */
+    int ng = 0;
+    const char **gval = malloc(sizeof(char *) * (size_t)(scan.n ? scan.n : 1));
+    for (int i = 0; i < scan.n; i++) {
+      const char *v = label_get(scan.hits[i].series, o.group_label);
+      if (!v)
+        continue;
+      int seen = 0;
+      for (int g = 0; g < ng && !seen; g++)
+        seen = !strcmp(gval[g], v);
+      if (!seen)
+        gval[ng++] = v;
+    }
+    ValkeyModule_ReplyWithArray(ctx, ng);
+    for (int g = 0; g < ng; g++) {
+      tsSample **sets = malloc(sizeof(tsSample *) * (size_t)scan.n);
+      size_t *ns = malloc(sizeof(size_t) * (size_t)scan.n);
+      int nsets = 0;
+      size_t srclen = 0;
+      for (int i = 0; i < scan.n; i++) {
+        const char *v = label_get(scan.hits[i].series, o.group_label);
+        if (!v || strcmp(v, gval[g]))
+          continue;
+        sets[nsets] = mq_samples(scan.hits[i].series, &o, &ns[nsets]);
+        nsets++;
+        srclen += strlen(scan.hits[i].key ? scan.hits[i].key : "") + 1;
+      }
+      size_t nr = 0;
+      tsSample *red = mq_reduce(sets, ns, nsets, o.reducer, &nr);
+      char *name = malloc(strlen(o.group_label) + strlen(gval[g]) + 2);
+      sprintf(name, "%s=%s", o.group_label, gval[g]);
+      ValkeyModule_ReplyWithArray(ctx, 3);
+      ValkeyModule_ReplyWithCString(ctx, name);
+      if (o.withlabels) {
+        char *src = malloc(srclen + 1);
+        src[0] = '\0';
+        for (int i = 0; i < scan.n; i++) {
+          const char *v = label_get(scan.hits[i].series, o.group_label);
+          if (!v || strcmp(v, gval[g]))
+            continue;
+          if (src[0])
+            strcat(src, ",");
+          strcat(src, scan.hits[i].key ? scan.hits[i].key : "");
+        }
+        ValkeyModule_ReplyWithArray(ctx, 3);
+        ValkeyModule_ReplyWithArray(ctx, 2);
+        ValkeyModule_ReplyWithCString(ctx, o.group_label);
+        ValkeyModule_ReplyWithCString(ctx, gval[g]);
+        ValkeyModule_ReplyWithArray(ctx, 2);
+        ValkeyModule_ReplyWithCString(ctx, "__reducer__");
+        ValkeyModule_ReplyWithCString(ctx, tsAggName(o.reducer));
+        ValkeyModule_ReplyWithArray(ctx, 2);
+        ValkeyModule_ReplyWithCString(ctx, "__source__");
+        ValkeyModule_ReplyWithCString(ctx, src);
+        free(src);
+      } else {
+        ValkeyModule_ReplyWithArray(ctx, 0);
+      }
+      mq_reply_samples(ctx, red, nr, &o);
+      free(red);
+      free(name);
+      for (int i = 0; i < nsets; i++)
+        free(sets[i]);
+      free(sets);
+      free(ns);
+    }
+    free(gval);
+  }
+  free_scan(&scan);
+  free_filters(f, nf);
+  return VALKEYMODULE_OK;
+}
+
+static int TsMrangeFull_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                                int argc) {
+  return mrange_generic(ctx, argv, argc, 0);
+}
+
+static int TsMrevrange_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                               int argc) {
+  return mrange_generic(ctx, argv, argc, 1);
+}
+
+/* ---- AOF helpers for rules (internal) ----
+ * TS._RULE src dest agg bucket align open cur acc-blob
+ * TS._SOURCE dest src */
+static int TsRuleLoad_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                              int argc) {
+  ValkeyModule_AutoMemory(ctx);
+  if (argc != 9)
+    return ValkeyModule_WrongArity(ctx);
+  tsSeries *s = NULL;
+  ValkeyModuleKey *k = NULL;
+  if (open_series(ctx, argv[1], &s, &k, 0, 0, TS_DUP_BLOCK,
+                  TS_CHUNK_DEFAULT_BYTES) != 0)
+    return VALKEYMODULE_OK;
+  long long agg, bucket, align, open, cur;
+  size_t blen, dl;
+  const char *blob = ValkeyModule_StringPtrLen(argv[8], &blen);
+  const char *dn = ValkeyModule_StringPtrLen(argv[2], &dl);
+  if (!s || ValkeyModule_StringToLongLong(argv[3], &agg) != VALKEYMODULE_OK ||
+      ValkeyModule_StringToLongLong(argv[4], &bucket) != VALKEYMODULE_OK ||
+      ValkeyModule_StringToLongLong(argv[5], &align) != VALKEYMODULE_OK ||
+      ValkeyModule_StringToLongLong(argv[6], &open) != VALKEYMODULE_OK ||
+      ValkeyModule_StringToLongLong(argv[7], &cur) != VALKEYMODULE_OK ||
+      blen != sizeof(tsAcc) || bucket <= 0)
+    return ValkeyModule_ReplyWithError(ctx, "ERR invalid payload");
+  tsRule *grown = realloc(s->rules, sizeof(tsRule) * (size_t)(s->nrules + 1));
+  if (!grown)
+    return ValkeyModule_ReplyWithError(ctx, "ERR out of memory");
+  s->rules = grown;
+  tsRule *r = &s->rules[s->nrules++];
+  memset(r, 0, sizeof(*r));
+  r->dest = dup_cstr(dn, dl);
+  r->dest_len = dl;
+  r->agg = (int)agg;
+  r->bucket = bucket;
+  r->align = align;
+  r->open = (int)open;
+  r->cur = cur;
+  memcpy(&r->acc, blob, sizeof(tsAcc));
+  ValkeyModule_ReplicateVerbatim(ctx);
+  return ValkeyModule_ReplyWithSimpleString(ctx, "OK");
+}
+
+static int TsSourceLoad_Command(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
+                                int argc) {
+  ValkeyModule_AutoMemory(ctx);
+  if (argc != 3)
+    return ValkeyModule_WrongArity(ctx);
+  tsSeries *s = NULL;
+  ValkeyModuleKey *k = NULL;
+  if (open_series(ctx, argv[1], &s, &k, 0, 0, TS_DUP_BLOCK,
+                  TS_CHUNK_DEFAULT_BYTES) != 0)
+    return VALKEYMODULE_OK;
+  if (!s)
+    return ValkeyModule_ReplyWithError(ctx, "ERR invalid payload");
+  size_t l;
+  const char *src = ValkeyModule_StringPtrLen(argv[2], &l);
+  free(s->src_key);
+  s->src_key = dup_cstr(src, l);
+  s->src_len = l;
+  ValkeyModule_ReplicateVerbatim(ctx);
+  return ValkeyModule_ReplyWithSimpleString(ctx, "OK");
+}
+
 static void *TsRdbLoad(ValkeyModuleIO *rdb, int encver) {
-  if (encver != 1)
+  if (encver != 1 && encver != 2)
     return NULL;
   int64_t retention = (int64_t)ValkeyModule_LoadSigned(rdb);
   int dup_policy = (int)ValkeyModule_LoadUnsigned(rdb);
@@ -1013,6 +2137,47 @@ static void *TsRdbLoad(ValkeyModuleIO *rdb, int encver) {
       return NULL;
     }
   }
+  if (encver >= 2) {
+    s->ignore_max_time = (int64_t)ValkeyModule_LoadSigned(rdb);
+    s->ignore_max_val = ValkeyModule_LoadDouble(rdb);
+    size_t sl = 0;
+    char *src = ValkeyModule_LoadStringBuffer(rdb, &sl);
+    if (src && sl) {
+      s->src_key = dup_cstr(src, sl);
+      s->src_len = sl;
+    }
+    if (src)
+      ValkeyModule_Free(src);
+    uint64_t nr = ValkeyModule_LoadUnsigned(rdb);
+    for (uint64_t i = 0; i < nr && !ValkeyModule_IsIOError(rdb); i++) {
+      tsRule r;
+      memset(&r, 0, sizeof(r));
+      size_t dl = 0, al = 0;
+      char *d = ValkeyModule_LoadStringBuffer(rdb, &dl);
+      r.agg = (int)ValkeyModule_LoadUnsigned(rdb);
+      r.bucket = (int64_t)ValkeyModule_LoadSigned(rdb);
+      r.align = (int64_t)ValkeyModule_LoadSigned(rdb);
+      r.open = (int)ValkeyModule_LoadUnsigned(rdb);
+      r.cur = (int64_t)ValkeyModule_LoadSigned(rdb);
+      char *acc = ValkeyModule_LoadStringBuffer(rdb, &al);
+      if (acc && al == sizeof(tsAcc))
+        memcpy(&r.acc, acc, sizeof(tsAcc));
+      if (acc)
+        ValkeyModule_Free(acc);
+      if (!d)
+        continue;
+      r.dest = dup_cstr(d, dl);
+      r.dest_len = dl;
+      ValkeyModule_Free(d);
+      tsRule *grown = realloc(s->rules, sizeof(tsRule) * (size_t)(s->nrules + 1));
+      if (!grown) {
+        free(r.dest);
+        continue;
+      }
+      s->rules = grown;
+      s->rules[s->nrules++] = r;
+    }
+  }
   const ValkeyModuleString *keyname = ValkeyModule_GetKeyNameFromIO(rdb);
   if (keyname) {
     size_t klen = 0;
@@ -1041,8 +2206,8 @@ static void TsRdbSave(ValkeyModuleIO *rdb, void *value) {
   tsSample *samples = NULL;
   size_t n = 0;
   if (load_all_samples(s, &samples, &n) != 0) {
-    ValkeyModule_SaveUnsigned(rdb, 0);
-    return;
+    samples = NULL;
+    n = 0;
   }
   ValkeyModule_SaveUnsigned(rdb, (uint64_t)n);
   for (size_t i = 0; i < n; i++) {
@@ -1050,14 +2215,37 @@ static void TsRdbSave(ValkeyModuleIO *rdb, void *value) {
     ValkeyModule_SaveDouble(rdb, samples[i].value);
   }
   free(samples);
+  ValkeyModule_SaveSigned(rdb, s->ignore_max_time);
+  ValkeyModule_SaveDouble(rdb, s->ignore_max_val);
+  ValkeyModule_SaveStringBuffer(rdb, s->src_key ? s->src_key : "", s->src_len);
+  ValkeyModule_SaveUnsigned(rdb, (uint64_t)s->nrules);
+  for (int i = 0; i < s->nrules; i++) {
+    tsRule *r = &s->rules[i];
+    ValkeyModule_SaveStringBuffer(rdb, r->dest, r->dest_len);
+    ValkeyModule_SaveUnsigned(rdb, (uint64_t)r->agg);
+    ValkeyModule_SaveSigned(rdb, r->bucket);
+    ValkeyModule_SaveSigned(rdb, r->align);
+    ValkeyModule_SaveUnsigned(rdb, (uint64_t)r->open);
+    ValkeyModule_SaveSigned(rdb, r->cur);
+    ValkeyModule_SaveStringBuffer(rdb, (const char *)&r->acc, sizeof(tsAcc));
+  }
 }
 
 static void TsAofRewrite(ValkeyModuleIO *aof, ValkeyModuleString *key,
                          void *value) {
   tsSeries *s = value;
-  ValkeyModule_EmitAOF(aof, "TS.CREATE", "sclcc", key, "RETENTION",
+  ValkeyModule_EmitAOF(aof, "TS.CREATE", "sclcccl", key, "RETENTION",
                        (long long)s->retention_ms, "DUPLICATE_POLICY",
-                       tsDupPolicyName(s->dup_policy));
+                       tsDupPolicyName(s->dup_policy), "CHUNK_SIZE",
+                       (long long)s->chunk_size);
+  if (s->ignore_max_time > 0 || s->ignore_max_val > 0) {
+    char v[64];
+    snprintf(v, sizeof(v), "%.17g", s->ignore_max_val);
+    ValkeyModule_EmitAOF(aof, "TS.ALTER", "sclc", key, "IGNORE",
+                         (long long)s->ignore_max_time, v);
+  }
+  if (s->src_key)
+    ValkeyModule_EmitAOF(aof, "TS._SOURCE", "sb", key, s->src_key, s->src_len);
   for (int i = 0; i < s->nlabels; i++) {
     ValkeyModule_EmitAOF(aof, "TS.LABEL", "scc", key, s->labels[i].key,
                          s->labels[i].val);
@@ -1073,6 +2261,15 @@ static void TsAofRewrite(ValkeyModuleIO *aof, ValkeyModuleString *key,
                          buf);
   }
   free(samples);
+  /* Rules last, so replaying the samples above does not compact twice. */
+  for (int i = 0; i < s->nrules; i++) {
+    tsRule *r = &s->rules[i];
+    ValkeyModule_EmitAOF(aof, "TS._RULE", "sbllllb", key, r->dest, r->dest_len,
+                         (long long)r->agg, (long long)r->bucket,
+                         (long long)r->align, (long long)r->open,
+                         (long long)r->cur, (const char *)&r->acc,
+                         sizeof(tsAcc));
+  }
 }
 
 static size_t TsMemUsage(const void *value) {
@@ -1112,7 +2309,7 @@ int ValkeyModule_OnLoad(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
                                 .mem_usage = TsMemUsage,
                                 .free = TsFree,
                                 .digest = TsDigest};
-  TsType = ValkeyModule_CreateDataType(ctx, "cmo-ts-v1", 1, &tm);
+  TsType = ValkeyModule_CreateDataType(ctx, "cmo-ts-v1", 2, &tm);
   if (TsType == NULL)
     return VALKEYMODULE_ERR;
 
@@ -1135,9 +2332,34 @@ int ValkeyModule_OnLoad(ValkeyModuleCtx *ctx, ValkeyModuleString **argv,
   if (ValkeyModule_CreateCommand(ctx, "ts.revrange", TsRevRange_Command,
                                  "readonly", 1, 1, 1) == VALKEYMODULE_ERR)
     return VALKEYMODULE_ERR;
-  if (ValkeyModule_CreateCommand(ctx, "ts.mrange", TsMrange_Command, "readonly",
-                                 0, 0, 0) == VALKEYMODULE_ERR)
+  if (ValkeyModule_CreateCommand(ctx, "ts.mrange", TsMrangeFull_Command,
+                                 "readonly", 0, 0, 0) == VALKEYMODULE_ERR)
     return VALKEYMODULE_ERR;
+  (void)TsMrange_Command;
+  struct {
+    const char *name;
+    ValkeyModuleCmdFunc fn;
+    const char *flags;
+    int first, last, step;
+  } extra[] = {
+      {"ts.mrevrange", TsMrevrange_Command, "readonly", 0, 0, 0},
+      {"ts.mget", TsMget_Command, "readonly", 0, 0, 0},
+      {"ts.queryindex", TsQueryIndex_Command, "readonly", 0, 0, 0},
+      {"ts.info", TsInfo_Command, "readonly", 1, 1, 1},
+      {"ts.alter", TsAlter_Command, "write deny-oom", 1, 1, 1},
+      {"ts.incrby", TsIncrBy_Command, "write deny-oom", 1, 1, 1},
+      {"ts.decrby", TsDecrBy_Command, "write deny-oom", 1, 1, 1},
+      {"ts.createrule", TsCreateRule_Command, "write deny-oom", 1, 2, 1},
+      {"ts.deleterule", TsDeleteRule_Command, "write", 1, 2, 1},
+      {"ts._rule", TsRuleLoad_Command, "write deny-oom", 1, 1, 1},
+      {"ts._source", TsSourceLoad_Command, "write deny-oom", 1, 1, 1},
+  };
+  for (size_t i = 0; i < sizeof(extra) / sizeof(extra[0]); i++)
+    if (ValkeyModule_CreateCommand(ctx, extra[i].name, extra[i].fn,
+                                   extra[i].flags, extra[i].first,
+                                   extra[i].last,
+                                   extra[i].step) == VALKEYMODULE_ERR)
+      return VALKEYMODULE_ERR;
   if (ValkeyModule_CreateCommand(ctx, "ts.del", TsDel_Command, "write", 1, 1,
                                  1) == VALKEYMODULE_ERR)
     return VALKEYMODULE_ERR;

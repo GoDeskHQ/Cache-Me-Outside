@@ -9,6 +9,7 @@ all:
 	$(MAKE) -C modules/timeseries
 	$(MAKE) -C modules/array
 	$(MAKE) -C modules/probabilistic
+	$(MAKE) -C modules/vectorset
 
 .DEFAULT:
 	cd src && $(MAKE) $@

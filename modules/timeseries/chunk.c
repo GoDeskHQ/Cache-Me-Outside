@@ -2,6 +2,7 @@
 #include "chunk.h"
 
 #include <stdlib.h>
+#include <math.h>
 #include <string.h>
 #include <strings.h>
 
@@ -447,6 +448,64 @@ int tsSeriesVisit(const tsSeries *s,
   return 0;
 }
 
+void tsAccReset(tsAcc *a) { memset(a, 0, sizeof(*a)); }
+
+void tsAccAdd(tsAcc *a, int64_t ts, double v) {
+  if (a->count == 0) {
+    a->min = a->max = a->first = v;
+    a->first_ts = ts;
+  } else {
+    if (v < a->min)
+      a->min = v;
+    if (v > a->max)
+      a->max = v;
+    a->twa_area += (a->last + v) / 2.0 * (double)(ts - a->last_ts);
+  }
+  a->count++;
+  a->sum += v;
+  double d = v - a->mean;
+  a->mean += d / (double)a->count;
+  a->m2 += d * (v - a->mean);
+  a->last = v;
+  a->last_ts = ts;
+}
+
+double tsAccValue(const tsAcc *a, int agg) {
+  double n = (double)a->count;
+  switch (agg) {
+  case TS_AGG_AVG:
+    return a->count ? a->sum / n : 0;
+  case TS_AGG_SUM:
+    return a->sum;
+  case TS_AGG_MIN:
+    return a->min;
+  case TS_AGG_MAX:
+    return a->max;
+  case TS_AGG_COUNT:
+    return n;
+  case TS_AGG_FIRST:
+    return a->first;
+  case TS_AGG_RANGE:
+    return a->max - a->min;
+  case TS_AGG_VAR_P:
+    return a->count ? a->m2 / n : 0;
+  case TS_AGG_VAR_S:
+    return a->count > 1 ? a->m2 / (n - 1) : 0;
+  case TS_AGG_STD_P:
+    return a->count ? sqrt(a->m2 / n) : 0;
+  case TS_AGG_STD_S:
+    return a->count > 1 ? sqrt(a->m2 / (n - 1)) : 0;
+  case TS_AGG_TWA:
+    /* Time-weighted average over the samples of the bucket (linear between
+     * samples); a single sample, or samples sharing one timestamp, give the
+     * plain average. */
+    return a->last_ts > a->first_ts ? a->twa_area / (double)(a->last_ts - a->first_ts)
+                                    : (a->count ? a->sum / n : 0);
+  default:
+    return a->last;
+  }
+}
+
 int tsAggregate(const tsSample *in, size_t n, int agg, int64_t bucket,
                 tsSample **out, size_t *out_n) {
   if (!out || !out_n)
@@ -466,6 +525,40 @@ int tsAggregate(const tsSample *in, size_t n, int agg, int64_t bucket,
   }
   if (bucket <= 0)
     return -1;
+  if (agg >= TS_AGG_RANGE) {
+    size_t acap = 16, an = 0;
+    tsSample *res = malloc(sizeof(tsSample) * acap);
+    if (!res)
+      return -1;
+    tsAcc a;
+    tsAccReset(&a);
+    int64_t cur = 0;
+    for (size_t i = 0; i <= n; i++) {
+      int64_t b = i < n ? in[i].ts - (in[i].ts % bucket) : 0;
+      if (a.count && (i == n || b != cur)) {
+        if (an == acap) {
+          tsSample *g = realloc(res, sizeof(tsSample) * acap * 2);
+          if (!g) {
+            free(res);
+            return -1;
+          }
+          res = g;
+          acap *= 2;
+        }
+        res[an].ts = cur;
+        res[an].value = tsAccValue(&a, agg);
+        an++;
+        tsAccReset(&a);
+      }
+      if (i == n)
+        break;
+      cur = b;
+      tsAccAdd(&a, in[i].ts, in[i].value);
+    }
+    *out = res;
+    *out_n = an;
+    return 0;
+  }
   size_t cap = 16;
   size_t count = 0;
   tsSample *acc = malloc(sizeof(tsSample) * cap);
@@ -573,7 +666,26 @@ int tsAggFromName(const char *name) {
     return TS_AGG_FIRST;
   if (!strcasecmp(name, "last"))
     return TS_AGG_LAST;
+  if (!strcasecmp(name, "range"))
+    return TS_AGG_RANGE;
+  if (!strcasecmp(name, "std.p"))
+    return TS_AGG_STD_P;
+  if (!strcasecmp(name, "std.s"))
+    return TS_AGG_STD_S;
+  if (!strcasecmp(name, "var.p"))
+    return TS_AGG_VAR_P;
+  if (!strcasecmp(name, "var.s"))
+    return TS_AGG_VAR_S;
+  if (!strcasecmp(name, "twa"))
+    return TS_AGG_TWA;
   return -1;
+}
+
+const char *tsAggName(int agg) {
+  static const char *names[] = {"none", "avg",   "sum",   "min",   "max",
+                                "count", "first", "last",  "range", "std.p",
+                                "std.s", "var.p", "var.s", "twa"};
+  return agg >= 0 && agg <= TS_AGG_TWA ? names[agg] : "none";
 }
 
 const char *tsDupPolicyName(int policy) {
