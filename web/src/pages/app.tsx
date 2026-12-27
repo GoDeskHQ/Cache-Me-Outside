@@ -1,3 +1,4 @@
+import { AccountAccess } from "./access";
 import { useEffect, useState, type FormEvent } from "react";
 import { api, date, discounted, money, type BillingConfig, type Instance } from "../api";
 import { Link, useRoute } from "../router";
@@ -257,10 +258,7 @@ export function Billing() {
 export function Account() {
   const { me, refresh } = useSession();
   const twofa = useApi<{ enabled: boolean; available: boolean }>("/api/account/2fa");
-  const tokens = useApi<{ tokens: { id: string; name: string; created_at: number; expires_at: number }[] }>("/api/account/tokens");
   const [phone, setPhone] = useState(me?.user.phone ?? "");
-  const [tokenName, setTokenName] = useState("cli");
-  const [newToken, setNewToken] = useState("");
   const [err, setErr] = useState("");
   const [ok, setOk] = useState("");
   const act = async (fn: () => Promise<unknown>, done: string) => { setErr(""); setOk(""); try { await fn(); setOk(done); } catch (x) { setErr(errText(x)); } };
@@ -291,20 +289,7 @@ export function Account() {
           <Field label="Mobile number" hint="Message and data rates may apply. Reply STOP to opt out. Consent is not a condition of purchase."><input type="tel" pattern="\+[1-9][0-9]{7,14}" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+15555550100" /></Field>
         </section>
       </div>
-      <section className="surface form">
-        <h2>API tokens</h2>
-        <p className="muted">For the CLI and the desktop app. A token is shown once; we keep only its hash.</p>
-        {newToken && <Notice kind="ok">New token (copy it now): <code className="secret">{newToken}</code> <button className="link" onClick={() => setNewToken("")}>Done</button></Notice>}
-        <ul className="list">{tokens.data?.tokens.map((t) => (
-          <li key={t.id}><span><strong>{t.name}</strong> · created {date(t.created_at)} · expires {date(t.expires_at)}</span>
-            <Shredder label="Revoke" itemName={t.name} onDelete={async () => { try { await api("DELETE", "/api/account/tokens/" + t.id); return { ok: true, soft: false }; } catch (x) { return { ok: false, error: errText(x) }; } }} onSettled={tokens.reload} />
-          </li>))}
-          {tokens.data?.tokens.length === 0 && <li className="empty">No tokens yet.</li>}</ul>
-        <form className="row" onSubmit={(e) => { e.preventDefault(); act(async () => { const r = await api<any>("POST", "/api/account/tokens", { name: tokenName }); setNewToken(r.token); tokens.reload(); }, "Token created."); }}>
-          <input aria-label="Token name" maxLength={64} required value={tokenName} onChange={(e) => setTokenName(e.target.value)} />
-          <button className="btn">Create token</button>
-        </form>
-      </section>
+      <AccountAccess />
     </>
   );
 }

@@ -38,9 +38,10 @@ export function matchRoute(path: string): { name: string; param?: string } {
   const p = path.replace(/\/+$/, "") || "/";
   if (PUBLIC_ROUTES.includes(p) || AUTH_ROUTES.includes(p)) return { name: p };
   if (p === "/app") return { name: "/app" };
+  if (p === "/oauth/authorize") return { name: p };
   const inst = p.match(/^\/app\/instances\/([a-f0-9]{32})$/);
   if (inst) return { name: "/app/instance", param: inst[1] };
   if (["/app/billing", "/app/account", "/app/memory", "/app/monitoring", "/app/activity"].includes(p)) return { name: p };
-  if (p === "/admin" || ["/admin/heatmap", "/admin/crm", "/admin/coupons", "/admin/ops", "/admin/audit"].includes(p)) return { name: p === "/admin" ? "/admin/ops" : p };
+  if (p === "/admin" || ["/admin/heatmap", "/admin/crm", "/admin/coupons", "/admin/ops", "/admin/audit", "/admin/tokens"].includes(p)) return { name: p === "/admin" ? "/admin/ops" : p };
   return { name: "404" };
 }

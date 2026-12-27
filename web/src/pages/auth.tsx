@@ -49,6 +49,9 @@ export function Login() {
       }
       const me = await api<Me>("GET", "/api/account");
       signedIn(me);
+      const next = typeof location !== "undefined" ? new URLSearchParams(location.search).get("next") : null;
+      // Only same-site relative paths are honoured (no open redirect).
+      if (next && next.startsWith("/") && !next.startsWith("//") && !next.includes("\\")) { location.assign(next); return; }
       go(me.is_admin ? "/admin" : "/app");
     } catch (err) { setError(errText(err)); } finally { setBusy(false); }
   }

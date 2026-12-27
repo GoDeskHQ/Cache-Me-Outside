@@ -25,7 +25,8 @@ var spaExact = map[string]bool{
 	"/": true, "/pricing": true, "/about": true, "/trust": true, "/contact": true, "/privacy": true, "/terms": true, "/cookies": true, "/security": true,
 	"/login": true, "/register": true, "/verify": true, "/forgot": true,
 	"/app": true, "/app/billing": true, "/app/account": true, "/app/memory": true, "/app/monitoring": true, "/app/activity": true,
-	"/admin": true, "/admin/ops": true, "/admin/heatmap": true, "/admin/crm": true, "/admin/coupons": true, "/admin/audit": true,
+	"/oauth/authorize": true,
+	"/admin":           true, "/admin/ops": true, "/admin/heatmap": true, "/admin/crm": true, "/admin/coupons": true, "/admin/audit": true, "/admin/tokens": true,
 }
 
 func isSPARoute(p string) bool {
@@ -43,7 +44,7 @@ func isSPARoute(p string) bool {
 
 func isNoIndexRoute(clean string) bool {
 	switch clean {
-	case "/login", "/register", "/verify", "/forgot", "/app", "/admin":
+	case "/login", "/register", "/verify", "/forgot", "/app", "/admin", "/oauth/authorize":
 		return true
 	}
 	return strings.HasPrefix(clean, "/app/") || strings.HasPrefix(clean, "/admin/")
