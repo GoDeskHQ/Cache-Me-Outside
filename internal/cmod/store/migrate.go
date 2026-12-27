@@ -85,6 +85,19 @@ var migrations = []migration{
 		"ALTER TABLE instance_observed ADD COLUMN disk_pruned_files BIGINT NOT NULL DEFAULT 0",
 		"ALTER TABLE nodes ADD COLUMN disk TEXT NOT NULL DEFAULT ''",
 	}},
+	{12, "scoped api tokens, admin tokens, oauth authorize", []string{
+		"ALTER TABLE api_tokens ADD COLUMN scopes TEXT NOT NULL DEFAULT '*'",
+		"ALTER TABLE api_tokens ADD COLUMN prefix TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE api_tokens ADD COLUMN kind TEXT NOT NULL DEFAULT 'user'",
+		"ALTER TABLE api_tokens ADD COLUMN created_by TEXT NOT NULL DEFAULT ''",
+		"ALTER TABLE api_tokens ADD COLUMN revoked_at BIGINT",
+		"CREATE INDEX api_tokens_kind ON api_tokens (kind)",
+		"CREATE TABLE oauth_clients (id TEXT PRIMARY KEY, owner_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, name TEXT NOT NULL, redirect_uris TEXT NOT NULL, created_at BIGINT NOT NULL)",
+		"CREATE TABLE oauth_codes (code_hash TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES oauth_clients(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, redirect_uri TEXT NOT NULL, scopes TEXT NOT NULL, code_challenge TEXT NOT NULL, expires_at BIGINT NOT NULL, used INTEGER NOT NULL DEFAULT 0)",
+		"CREATE TABLE oauth_grants (id TEXT PRIMARY KEY, client_id TEXT NOT NULL REFERENCES oauth_clients(id) ON DELETE CASCADE, user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE, scopes TEXT NOT NULL, access_hash TEXT NOT NULL UNIQUE, refresh_hash TEXT NOT NULL UNIQUE, access_expires_at BIGINT NOT NULL, created_at BIGINT NOT NULL, last_used_at BIGINT, revoked_at BIGINT)",
+		"CREATE INDEX oauth_grants_user ON oauth_grants (user_id, created_at)",
+		"CREATE TABLE idempotency_keys (actor TEXT NOT NULL, idem_key TEXT NOT NULL, method TEXT NOT NULL, path TEXT NOT NULL, req_hash TEXT NOT NULL, status INTEGER NOT NULL, body TEXT NOT NULL, created_at BIGINT NOT NULL, PRIMARY KEY (actor, idem_key))",
+	}},
 }
 
 // Migrate applies every pending migration, each in its own transaction.

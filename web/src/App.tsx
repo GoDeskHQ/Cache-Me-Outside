@@ -2,6 +2,7 @@ import { Suspense, lazy, useEffect, useState } from "react";
 import { Link, matchRoute, useRoute } from "./router";
 import { useSession } from "./session";
 import { Mark } from "./components/ui";
+import { GlassTabs, RadialDial } from "./components/GlassNav";
 import { pageview } from "./beacon";
 import { Landing, NotFound } from "./pages/public";
 import { About, Contact, Cookies, Legal, Pricing, Security, Trust } from "./pages/public-info";
@@ -11,6 +12,8 @@ import { About, Contact, Cookies, Legal, Pricing, Security, Trust } from "./page
 // (a lazy chunk would suspend to the "Loading…" fallback and repaint).
 const PublicInfo = { Pricing, About, Trust, Contact, Legal, Security, Cookies };
 
+const Authorize = lazy(() => import("./pages/authorize").then((m) => ({ default: m.Authorize })));
+const AdminTokensPage = lazy(() => import("./pages/access").then((m) => ({ default: m.AdminTokens })));
 const AuthPages = {
   Login: lazy(() => import("./pages/auth").then((m) => ({ default: m.Login }))),
   Register: lazy(() => import("./pages/auth").then((m) => ({ default: m.Register }))),
@@ -59,7 +62,7 @@ function PublicHeader() {
   return (
     <header className="top">
       <Link to="/" className="brand"><Mark /><span>Cache Me Outside</span></Link>
-      <nav aria-label="Main"><Link to="/pricing">Pricing</Link><Link to="/about">About</Link><Link to="/trust">Trust</Link><Link to="/security">Security</Link><Link to="/contact">Contact</Link></nav>
+      <GlassTabs label="Main" tabs={[{ to: "/pricing", label: "Pricing" }, { to: "/about", label: "About" }, { to: "/trust", label: "Trust" }, { to: "/security", label: "Security" }, { to: "/contact", label: "Contact" }]} />
       <div className="row"><ThemeToggle />{me ? <Link to={me.is_admin ? "/admin" : "/app"} className="btn btn--sm">Console</Link> : <><Link to="/login" className="navlink">Sign in</Link><Link to="/register" className="btn btn--sm btn--primary">Get started</Link></>}</div>
     </header>
   );
@@ -88,16 +91,23 @@ function Console({ admin, children }: { admin?: boolean; children: React.ReactNo
         <nav aria-label="Console">
           {admin ? <>
             <p className="side__label">Admin</p>
-            <Link to="/admin/ops">Platform</Link><Link to="/admin/heatmap">Heatmap</Link><Link to="/admin/crm">Leads</Link><Link to="/admin/coupons">Coupons</Link><Link to="/admin/audit">Audit log</Link>
+            <Link to="/admin/ops">Platform</Link><Link to="/admin/heatmap">Heatmap</Link><Link to="/admin/crm">Leads</Link><Link to="/admin/coupons">Coupons</Link><Link to="/admin/audit">Audit log</Link><Link to="/admin/tokens">API tokens</Link>
             <p className="side__label">You</p><Link to="/app">Your console</Link>
           </> : <>
             <Link to="/app">Instances</Link><Link to="/app/memory">Memory</Link><Link to="/app/monitoring">Monitoring</Link><Link to="/app/billing">Billing</Link><Link to="/app/activity">Activity</Link><Link to="/app/account">Account</Link>
             {me.is_admin && <><p className="side__label">Admin</p><Link to="/admin">Admin dashboard</Link></>}
           </>}
         </nav>
+        <div className="radial-wrap"><RadialDial label={admin ? "Admin quick switch" : "Console quick switch"} items={admin
+          ? [{ to: "/admin/ops", label: "Platform", glyph: "grid" }, { to: "/admin/heatmap", label: "Heatmap", glyph: "heat" }, { to: "/admin/crm", label: "Leads", glyph: "mail" }, { to: "/admin/coupons", label: "Coupons", glyph: "tag" }, { to: "/admin/audit", label: "Audit", glyph: "list" }, { to: "/admin/tokens", label: "Tokens", glyph: "key" }]
+          : [{ to: "/app", label: "Instances", glyph: "grid" }, { to: "/app/memory", label: "Memory", glyph: "memory" }, { to: "/app/monitoring", label: "Monitoring", glyph: "pulse" }, { to: "/app/billing", label: "Billing", glyph: "card" }, { to: "/app/activity", label: "Activity", glyph: "list" }, { to: "/app/account", label: "Account", glyph: "user" }]} /></div>
         <div className="side__foot"><span className="fine">{me.user.email}</span><div className="row"><ThemeToggle /><button className="link" onClick={async () => { await signOut(); go("/"); }}>Sign out</button></div></div>
       </aside>
-      <main className="dash__main" id="main"><Suspense fallback={<div className="center-screen muted">Loading…</div>}>{children}</Suspense></main>
+      <main className="dash__main" id="main">
+        <GlassTabs className="console-tabs" label={admin ? "Admin sections" : "Console sections"} tabs={admin
+          ? [{ to: "/admin/ops", label: "Platform" }, { to: "/admin/heatmap", label: "Heatmap" }, { to: "/admin/crm", label: "Leads" }, { to: "/admin/coupons", label: "Coupons" }, { to: "/admin/audit", label: "Audit log" }, { to: "/admin/tokens", label: "API tokens" }]
+          : [{ to: "/app", label: "Instances" }, { to: "/app/memory", label: "Memory" }, { to: "/app/monitoring", label: "Monitoring" }, { to: "/app/billing", label: "Billing" }, { to: "/app/activity", label: "Activity" }, { to: "/app/account", label: "Account" }]} />
+        <Suspense fallback={<div className="center-screen muted">Loading…</div>}>{children}</Suspense></main>
     </div>
   );
 }
@@ -132,6 +142,7 @@ export function App() {
       "/admin/coupons": <AdminPages.Coupons />,
       "/admin/ops": <AdminPages.Ops />,
       "/admin/audit": <AdminPages.Audit />,
+      "/admin/tokens": <AdminTokensPage />,
     }[r.name];
     return <Console admin>{page}</Console>;
   }
@@ -145,6 +156,7 @@ export function App() {
     "/cookies": <PublicInfo.Cookies />,
     "/terms": <PublicInfo.Legal kind="terms" />,
     "/security": <PublicInfo.Security />,
+    "/oauth/authorize": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><Authorize /></Suspense>,
     "/login": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><AuthPages.Login /></Suspense>,
     "/register": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><AuthPages.Register /></Suspense>,
     "/verify": <Suspense fallback={<div className="center-screen muted">Loading…</div>}><AuthPages.Verify /></Suspense>,

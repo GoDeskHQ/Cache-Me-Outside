@@ -71,6 +71,11 @@ Persistence disk safety (headless):
 Server hosting (Linux):
   cmo host init|up|down|status|logs|backup|restore|upgrade|auto-update|uninstall
 
+API tokens and connected apps:
+  cmo tokens list|create|revoke [--json]
+  cmo admin-tokens list|create|revoke [--json]   (admin dashboard: global and fine-grained)
+  cmo apps [list|revoke GRANT_ID] [--json]
+
 Updates:
   cmo self-update [--check]     (applies only with SELF_UPDATE_ENABLED=true)
   cmo version
@@ -127,6 +132,12 @@ func run(args []string, e env) int {
 		err = cmdSidekar(ctx, args[1:], e)
 	case "host":
 		err = cmdHost(ctx, args[1:], e)
+	case "tokens":
+		err = cmdTokens(ctx, args[1:], e)
+	case "admin-tokens":
+		err = cmdAdminTokens(ctx, args[1:], e)
+	case "apps", "connected-apps":
+		err = cmdApps(ctx, args[1:], e)
 	case "self-update":
 		err = cmdSelfUpdate(ctx, args[1:], e)
 	default:
@@ -173,6 +184,9 @@ func authed(e env) (*client.Client, *creds.Credentials, error) {
 	if e.getenv != nil {
 		srv := strings.TrimSpace(e.getenv("CMO_SERVER"))
 		tok := strings.TrimSpace(e.getenv("CMO_TOKEN"))
+		if tok == "" {
+			tok = strings.TrimSpace(e.getenv("CMO_API_TOKEN"))
+		}
 		if srv != "" && tok != "" {
 			checked, err := client.CheckServer(srv)
 			if err != nil {

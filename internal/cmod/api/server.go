@@ -68,6 +68,7 @@ func New(s Server) *Server {
 func (s *Server) Handler() http.Handler {
 	m := http.NewServeMux()
 	m.HandleFunc("GET /api/health", s.health)
+	s.accessRoutes(m)
 	m.HandleFunc("GET /api/legal/privacy", s.privacy)
 	m.HandleFunc("GET /api/legal/terms", s.terms)
 	m.HandleFunc("GET /.well-known/security.txt", s.securityTxt)
@@ -191,7 +192,7 @@ func (s *Server) Handler() http.Handler {
 	m.HandleFunc("POST /api/billing/coupon/preview", s.authed(s.couponPreview))
 
 	m.HandleFunc("/", s.web)
-	return s.recoverer(s.instrument(s.headers(gzipStatic(m))))
+	return s.recoverer(s.instrument(s.headers(gzipStatic(versionAlias(s.rateLimitAPI(s.idempotency(m)))))))
 }
 
 // ---- middleware ----
@@ -300,8 +301,12 @@ type ctxKey struct{}
 
 type principal struct {
 	User *store.User
-	Via  string // "session" or "token"
+	Via  string // "session", "token" or "oauth"
 	CSRF string // session CSRF token (empty for bearer tokens)
+
+	Scopes  []string // nil for sessions (full rights)
+	Kind    string   // user | admin_global | admin_fine | oauth
+	TokenID string
 }
 
 func userFrom(r *http.Request) *store.User { return r.Context().Value(ctxKey{}).(*principal).User }
@@ -309,14 +314,24 @@ func userFrom(r *http.Request) *store.User { return r.Context().Value(ctxKey{}).
 func (s *Server) resolve(r *http.Request) (*principal, string, error) {
 	if h := r.Header.Get("Authorization"); h != "" {
 		tok, ok := strings.CutPrefix(h, "Bearer ")
-		if !ok || !strings.HasPrefix(tok, tokenPrefix) {
-			return nil, "", store.ErrNotFound
+		switch {
+		case ok && strings.HasPrefix(tok, oauthAccessPrefix):
+			gid, scopes, u, err := s.DB.GrantUser(r.Context(), auth.Hash(tok))
+			if err != nil {
+				return nil, "", err
+			}
+			return &principal{User: u, Via: "oauth", Scopes: store.SplitScopes(scopes), Kind: "oauth", TokenID: gid}, "", nil
+		case ok && (strings.HasPrefix(tok, tokenPrefix) || strings.HasPrefix(tok, adminTokenPrefix)):
+			t, u, err := s.DB.TokenRecord(r.Context(), auth.Hash(tok))
+			if err != nil {
+				return nil, "", err
+			}
+			if t.Kind != "user" && !IsAdmin(u) {
+				return nil, "", store.ErrNotFound
+			}
+			return &principal{User: u, Via: "token", Scopes: t.Scopes, Kind: t.Kind, TokenID: t.ID}, "", nil
 		}
-		u, err := s.DB.TokenUser(r.Context(), auth.Hash(tok))
-		if err != nil {
-			return nil, "", err
-		}
-		return &principal{User: u, Via: "token"}, "", nil
+		return nil, "", store.ErrNotFound
 	}
 	c, err := r.Cookie(sessionCookie)
 	if err != nil || c.Value == "" {
@@ -341,6 +356,9 @@ func (s *Server) authed(h http.HandlerFunc) http.HandlerFunc {
 				writeErr(w, http.StatusForbidden, "missing or invalid CSRF token")
 				return
 			}
+		}
+		if !s.checkScope(w, r, p) {
+			return
 		}
 		p.CSRF = csrf
 		h(w, r.WithContext(context.WithValue(r.Context(), ctxKey{}, p)))

@@ -32,6 +32,9 @@ jobs:
       - name: Branding guard
         run: python3 deploy/ci/check-branding.py
 
+      - name: Secret Sentinel (committed credential scan)
+        run: python3 deploy/ci/secret-sentinel.py
+
       - name: Dockerfile Go package copy lists
         run: python3 deploy/ci/check-go-copy-lists.py
 

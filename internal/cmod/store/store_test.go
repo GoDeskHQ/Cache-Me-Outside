@@ -28,7 +28,7 @@ func TestMigrateIdempotentAndSeed(t *testing.T) {
 	if err != nil || len(applied) != 0 {
 		t.Fatalf("second migrate applied %v (%v)", applied, err)
 	}
-	if v, _ := d.SchemaVersion(ctx); v != 11 {
+	if v, _ := d.SchemaVersion(ctx); v != 12 {
 		t.Fatalf("schema %d", v)
 	}
 	c, err := d.Coupon(ctx, "GODMODE")

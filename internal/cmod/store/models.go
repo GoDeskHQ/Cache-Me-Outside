@@ -136,7 +136,7 @@ func (d *DB) CreateAPIToken(ctx context.Context, userID, name, hash string, expi
 func (d *DB) TokenUser(ctx context.Context, hash string) (*User, error) {
 	var id, uid string
 	var exp int64
-	err := d.row(ctx, "SELECT id, user_id, expires_at FROM api_tokens WHERE token_hash = ?", hash).Scan(&id, &uid, &exp)
+	err := d.row(ctx, "SELECT id, user_id, expires_at FROM api_tokens WHERE token_hash = ? AND revoked_at IS NULL", hash).Scan(&id, &uid, &exp)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && exp <= d.unix()) {
 		return nil, ErrNotFound
 	}
@@ -150,7 +150,7 @@ func (d *DB) TokenUser(ctx context.Context, hash string) (*User, error) {
 }
 
 func (d *DB) ListAPITokens(ctx context.Context, userID string) ([]APIToken, error) {
-	rows, err := d.query(ctx, "SELECT id, name, created_at, expires_at, last_used_at FROM api_tokens WHERE user_id = ? ORDER BY created_at", userID)
+	rows, err := d.query(ctx, "SELECT id, name, created_at, expires_at, last_used_at FROM api_tokens WHERE user_id = ? AND kind = 'user' AND revoked_at IS NULL ORDER BY created_at", userID)
 	if err != nil {
 		return nil, err
 	}
@@ -169,7 +169,7 @@ func (d *DB) ListAPITokens(ctx context.Context, userID string) ([]APIToken, erro
 }
 
 func (d *DB) DeleteAPIToken(ctx context.Context, userID, id string) error {
-	r, err := d.exec(ctx, "DELETE FROM api_tokens WHERE id = ? AND user_id = ?", id, userID)
+	r, err := d.exec(ctx, "UPDATE api_tokens SET revoked_at = ? WHERE id = ? AND user_id = ? AND revoked_at IS NULL", d.unix(), id, userID)
 	return affected(r, err)
 }
 
