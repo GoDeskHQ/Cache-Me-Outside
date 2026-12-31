@@ -38,7 +38,9 @@ BRAND_ASSETS = {
 DESKTOP_ASSETS = {"desktop/build/" + name for name in ("icon.ico", "icon.icns", "icon.png")} | {
     "desktop/build/icons/%dx%d.png" % (n, n) for n in (16, 24, 32, 48, 64, 128, 256, 512, 1024)
 } | {"desktop/src/renderer/public/logo.png"}
-IMAGE_ALLOWLIST = {"site/static/favicon.svg"} | BRAND_ASSETS | DESKTOP_ASSETS
+# Email signature banner (RSA-201) served at /email/ for mail clients.
+EMAIL_SIGNATURE_ASSETS = {"web/public/email/admin-support-team.gif", "web/public/email/admin-support-team.png"}
+IMAGE_ALLOWLIST = {"site/static/favicon.svg"} | BRAND_ASSETS | DESKTOP_ASSETS | EMAIL_SIGNATURE_ASSETS
 IMAGE_EXT = (".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp", ".bmp", ".avif")
 
 SCAN_PREFIXES = (
